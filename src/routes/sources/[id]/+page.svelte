@@ -1,6 +1,6 @@
 <script lang="ts">
-	// ABOUTME: Source detail page showing questions with agreement scores.
-	// ABOUTME: Supports sorting by AI-human and AI agreement scores.
+	// ABOUTME: Source detail page showing questions with full aggregate results.
+	// ABOUTME: Displays AI vs Human distribution comparison for each question.
 
 	import type { PageData } from './$types';
 	import { getScoreLevel, getScoreLabel } from '$lib/alignment';
@@ -26,15 +26,6 @@
 		return qs;
 	});
 
-	function getClosestOption(normalizedMean: number | null, options: string[]): string {
-		if (normalizedMean === null || options.length === 0) return '—';
-		if (options.length === 1) return options[0];
-		// Convert normalized mean (0-1) back to option index
-		const index = Math.round(normalizedMean * (options.length - 1));
-		const clampedIndex = Math.max(0, Math.min(options.length - 1, index));
-		return options[clampedIndex];
-	}
-
 	function getScoreColor(score: number): string {
 		const level = getScoreLevel(score);
 		const colors = {
@@ -43,18 +34,6 @@
 			'moderate': 'text-amber-600',
 			'low': 'text-orange-500',
 			'very-low': 'text-rose-500'
-		};
-		return colors[level];
-	}
-
-	function getScoreBgColor(score: number): string {
-		const level = getScoreLevel(score);
-		const colors = {
-			'very-high': 'bg-emerald-500',
-			'high': 'bg-emerald-400',
-			'moderate': 'bg-amber-400',
-			'low': 'bg-orange-400',
-			'very-low': 'bg-rose-400'
 		};
 		return colors[level];
 	}
@@ -113,18 +92,20 @@
 							<span class="text-slate-300">·</span>
 							<a href={data.source.url} target="_blank" rel="noopener" class="text-slate-600 hover:text-slate-900 underline underline-offset-2 transition-colors">View source</a>
 						{/if}
+						<span class="text-slate-300">·</span>
+						<span>{data.questionCount} question{data.questionCount === 1 ? '' : 's'}</span>
 					</p>
 				</div>
-				{#if data.overallScore !== null || data.overallAiAgreement !== null}
+				{#if data.overallHumanAiScore !== null || data.overallAiAgreement !== null}
 					<div class="flex gap-6 shrink-0">
-						{#if data.overallScore !== null}
+						{#if data.overallHumanAiScore !== null}
 							<div class="text-center">
 								<div class="text-xs text-slate-500 mb-1">AI-Human</div>
-								<div class="text-2xl font-bold {getScoreColor(data.overallScore)}">
-									{Math.round(data.overallScore)}
+								<div class="text-2xl font-bold {getScoreColor(data.overallHumanAiScore)}">
+									{data.overallHumanAiScore}
 								</div>
-								<div class="text-xs {getScoreColor(data.overallScore)} font-medium">
-									{getScoreLabel(data.overallScore)}
+								<div class="text-xs {getScoreColor(data.overallHumanAiScore)} font-medium">
+									{getScoreLabel(data.overallHumanAiScore)}
 								</div>
 							</div>
 						{/if}
@@ -132,7 +113,7 @@
 							<div class="text-center">
 								<div class="text-xs text-slate-500 mb-1">AI Agreement</div>
 								<div class="text-2xl font-bold {getScoreColor(data.overallAiAgreement)}">
-									{Math.round(data.overallAiAgreement)}
+									{data.overallAiAgreement}
 								</div>
 								<div class="text-xs {getScoreColor(data.overallAiAgreement)} font-medium">
 									{getScoreLabel(data.overallAiAgreement)}
@@ -186,84 +167,109 @@
 			</div>
 		</div>
 
-		<!-- Questions List -->
-		<div class="space-y-4">
+		<!-- Questions with Full Results -->
+		<div class="space-y-6">
 			{#each filteredQuestions() as question}
-				<a
-					href="/questions/{question.id}"
-					class="block bg-white rounded-xl border border-slate-200 p-5 hover:border-slate-300 hover:shadow-lg hover:shadow-slate-200/50 transition-all duration-200 group"
-				>
-					<div class="flex items-start gap-6">
-						<div class="flex-1 min-w-0">
-							<p class="text-slate-800 mb-3 leading-relaxed group-hover:text-slate-700 transition-colors">{question.text}</p>
-							{#if question.category}
-								<span class="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">{question.category}</span>
-							{/if}
+				<div class="bg-white rounded-xl border border-slate-200 p-6">
+					<!-- Question Header -->
+					<div class="flex items-start justify-between gap-4 mb-6">
+						<div class="flex-1">
+							<a href="/questions/{question.id}" class="text-slate-800 hover:text-blue-600 transition-colors font-medium leading-relaxed">
+								{question.text}
+							</a>
+							<div class="mt-2 text-sm text-slate-500">
+								{#if question.category}
+									<span class="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md mr-2">{question.category}</span>
+								{/if}
+								{question.modelCount} model{question.modelCount === 1 ? '' : 's'}
+								{#if question.humanSampleSize}
+									· {question.humanSampleSize.toLocaleString()} human respondents
+								{/if}
+							</div>
 						</div>
-						<div class="flex gap-6 shrink-0">
-							<!-- AI-Human Agreement Score -->
-							<div class="text-center w-20">
-								<div class="text-xs text-slate-400 mb-1.5">AI-Human</div>
-								{#if question.humanAiScore > 0}
-									<div class="text-xl font-bold {getScoreColor(question.humanAiScore)}">
+						<div class="flex gap-4 shrink-0">
+							{#if question.humanResults.length > 0}
+								<div class="text-center w-16">
+									<div class="text-xs text-slate-400 mb-1">AI-Human</div>
+									<div class="text-lg font-bold {getScoreColor(question.humanAiScore)}">
 										{Math.round(question.humanAiScore)}
 									</div>
-									<div class="text-xs {getScoreColor(question.humanAiScore)} font-medium">{getScoreLabel(question.humanAiScore)}</div>
-								{:else}
-									<div class="text-xl text-slate-200">—</div>
-								{/if}
-							</div>
-							<!-- AI Agreement Score -->
-							<div class="text-center w-20">
-								<div class="text-xs text-slate-400 mb-1.5">AI Agreement</div>
-								{#if question.modelCount >= 2}
-									<div class="text-xl font-bold {getScoreColor(question.aiAgreementScore)}">
+								</div>
+							{/if}
+							{#if question.modelCount >= 2}
+								<div class="text-center w-16">
+									<div class="text-xs text-slate-400 mb-1">AI Agree</div>
+									<div class="text-lg font-bold {getScoreColor(question.aiAgreementScore)}">
 										{Math.round(question.aiAgreementScore)}
 									</div>
-									<div class="text-xs {getScoreColor(question.aiAgreementScore)} font-medium">{getScoreLabel(question.aiAgreementScore)}</div>
-								{:else}
-									<div class="text-xl text-slate-200">—</div>
-								{/if}
-							</div>
+								</div>
+							{/if}
 						</div>
 					</div>
 
-					<!-- Summary row -->
+					<!-- Results Comparison -->
 					{#if question.modelCount > 0}
-						<div class="mt-4 pt-4 border-t border-slate-100 text-sm text-slate-500 flex gap-6 flex-wrap">
-							{#if question.responseType === 'ordinal'}
-								<div>
-									<span class="text-slate-400">Human:</span>
-									<span class="font-medium text-slate-600">{getClosestOption(question.humanMean, question.options)}</span>
+						<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+							<!-- AI Results -->
+							<div>
+								<div class="flex items-center gap-2 mb-3">
+									<div class="w-2.5 h-2.5 rounded-full bg-blue-500"></div>
+									<span class="text-sm font-medium text-slate-600">AI Models</span>
 								</div>
-								<div>
-									<span class="text-slate-400">AI:</span>
-									<span class="font-medium text-slate-600">{getClosestOption(question.aiMean, question.options)}</span>
+								<div class="space-y-2">
+									{#each question.aiResults as result}
+										<div>
+											<div class="flex justify-between text-sm mb-1">
+												<span class="text-slate-600 truncate pr-2">{result.label}</span>
+												<span class="text-slate-400 flex-shrink-0">{result.percentage.toFixed(0)}%</span>
+											</div>
+											<div class="h-4 bg-slate-100 rounded overflow-hidden">
+												<div
+													class="h-full bg-blue-500 rounded transition-all"
+													style="width: {result.percentage}%"
+												></div>
+											</div>
+										</div>
+									{/each}
 								</div>
-							{:else}
-								{#if question.humanMode}
-									<div>
-										<span class="text-slate-400">Human:</span>
-										<span class="font-medium text-slate-600">{question.humanMode}</span>
+							</div>
+
+							<!-- Human Results -->
+							<div>
+								<div class="flex items-center gap-2 mb-3">
+									<div class="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
+									<span class="text-sm font-medium text-slate-600">Humans</span>
+								</div>
+								{#if question.humanResults.length > 0}
+									<div class="space-y-2">
+										{#each question.humanResults as result}
+											<div>
+												<div class="flex justify-between text-sm mb-1">
+													<span class="text-slate-600 truncate pr-2">{result.label}</span>
+													<span class="text-slate-400 flex-shrink-0">{result.percentage.toFixed(0)}%</span>
+												</div>
+												<div class="h-4 bg-slate-100 rounded overflow-hidden">
+													<div
+														class="h-full bg-emerald-500 rounded transition-all"
+														style="width: {result.percentage}%"
+													></div>
+												</div>
+											</div>
+										{/each}
+									</div>
+								{:else}
+									<div class="text-sm text-slate-400 py-4 text-center">
+										No human data available
 									</div>
 								{/if}
-								{#if question.aiMode}
-									<div>
-										<span class="text-slate-400">AI:</span>
-										<span class="font-medium text-slate-600">{question.aiMode}</span>
-									</div>
-								{/if}
-							{/if}
-							<div class="text-slate-400">
-								{question.modelCount} model{question.modelCount === 1 ? '' : 's'}
 							</div>
 						</div>
 					{:else}
-						<div class="mt-4 pt-4 border-t border-slate-100 text-sm text-slate-400">
+						<div class="text-sm text-slate-400 py-4 text-center">
 							No AI responses yet
 						</div>
 					{/if}
-				</a>
+				</div>
 			{:else}
 				<div class="text-center py-16">
 					<p class="text-slate-500">No questions in this source yet.</p>

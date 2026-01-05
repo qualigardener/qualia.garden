@@ -1,18 +1,15 @@
 // ABOUTME: Data loader for benchmark source detail page.
-// ABOUTME: Returns questions with agreement scores for sorting and display.
+// ABOUTME: Returns questions with full aggregate results for display.
 
 import type { PageServerLoad } from './$types';
 import { error } from '@sveltejs/kit';
 import { computeMedian, computeMode } from '$lib/db/types';
 import {
-	computeQuestionStats,
-	computeOverallScores,
-	getCacheKey,
-	getCachedSourceStats,
-	setCachedSourceStats,
-	CACHE_VERSION,
-	type QuestionMeta,
-	type SourceStats
+	ordinalAgreementScore,
+	nominalAgreementScore,
+	ordinalInternalAgreement,
+	nominalInternalAgreement,
+	normalizeDistributionKeys
 } from '$lib/alignment';
 
 interface BenchmarkSource {
@@ -47,31 +44,35 @@ interface HumanDistributionRow {
 	sample_size: number;
 }
 
-export interface QuestionWithStats {
+interface AggregateResult {
+	answer: string;
+	label: string;
+	count: number;
+	percentage: number;
+}
+
+export interface QuestionWithResults {
 	id: string;
 	text: string;
 	category: string | null;
 	responseType: string;
 	options: string[];
-	// Stats (normalized means on 0-1 scale for ordinal)
-	humanMean: number | null;
-	aiMean: number | null;
-	humanMode: string | null;
-	aiMode: string | null;
-	// Scores (0-100 scale)
+	// Aggregate results
+	aiResults: AggregateResult[];
+	humanResults: AggregateResult[];
+	humanSampleSize: number | null;
+	// Scores
 	humanAiScore: number;
 	aiAgreementScore: number;
-	humanAgreementScore: number | null;
 	modelCount: number;
 }
 
-export const load: PageServerLoad = async ({ params, platform, url }) => {
+export const load: PageServerLoad = async ({ params, platform }) => {
 	if (!platform?.env?.DB) {
 		return error(500, 'Database not available');
 	}
 
 	const db = platform.env.DB;
-	const kv = platform.env.ALIGNMENT_CACHE;
 	const sourceId = params.id;
 
 	// Get source metadata
@@ -101,27 +102,14 @@ export const load: PageServerLoad = async ({ params, platform, url }) => {
 		return {
 			source: sourceResult,
 			questions: [],
-			overallAlignment: null,
-			modelCount: 0
+			categories: [],
+			overallHumanAiScore: null,
+			overallAiAgreement: null,
+			questionCount: 0
 		};
 	}
 
-	// Build question metadata
-	const questionMeta: Array<QuestionMeta & { text: string; category: string | null }> = questions.map(q => ({
-		id: q.id,
-		text: q.text,
-		category: q.category,
-		options: q.options ? JSON.parse(q.options) as string[] : [],
-		responseType: q.response_type
-	}));
-
-	// Check cache (validate format and version)
-	const cacheKey = getCacheKey(sourceId, 'full');
-	let sourceStats = await getCachedSourceStats(kv, cacheKey);
-	// Invalidate cache if version mismatch or old format
-	if (sourceStats && sourceStats.cacheVersion !== CACHE_VERSION) {
-		sourceStats = null;
-	}
+	const questionIds = questions.map(q => q.id);
 
 	// Get AI responses (latest batch per model per question)
 	const responsesResult = await db
@@ -163,33 +151,17 @@ export const load: PageServerLoad = async ({ params, platform, url }) => {
 		.bind(sourceId)
 		.all<ModelResponseRow>();
 
-	// Group and aggregate model responses
-	const rawResponses = new Map<string, {
-		name: string;
-		byQuestion: Map<string, { answers: string[]; responseType: string }>
-	}>();
-
+	// Group responses by question, then by model
+	const responsesByQuestion = new Map<string, Map<string, { answers: string[]; responseType: string }>>();
 	for (const r of responsesResult.results) {
-		if (!rawResponses.has(r.model_id)) {
-			rawResponses.set(r.model_id, { name: r.model_name, byQuestion: new Map() });
+		if (!responsesByQuestion.has(r.question_id)) {
+			responsesByQuestion.set(r.question_id, new Map());
 		}
-		const model = rawResponses.get(r.model_id)!;
-		if (!model.byQuestion.has(r.question_id)) {
-			model.byQuestion.set(r.question_id, { answers: [], responseType: r.response_type });
+		const questionResponses = responsesByQuestion.get(r.question_id)!;
+		if (!questionResponses.has(r.model_id)) {
+			questionResponses.set(r.model_id, { answers: [], responseType: r.response_type });
 		}
-		model.byQuestion.get(r.question_id)!.answers.push(r.parsed_answer);
-	}
-
-	// Compute aggregated responses per model
-	const modelResponses = new Map<string, { name: string; responses: Record<string, string | null> }>();
-	for (const [modelId, data] of rawResponses) {
-		const responses: Record<string, string | null> = {};
-		for (const [questionId, { answers, responseType }] of data.byQuestion) {
-			responses[questionId] = responseType === 'ordinal'
-				? computeMedian(answers)
-				: computeMode(answers);
-		}
-		modelResponses.set(modelId, { name: data.name, responses });
+		questionResponses.get(r.model_id)!.answers.push(r.parsed_answer);
 	}
 
 	// Get human distributions (overall only)
@@ -197,74 +169,135 @@ export const load: PageServerLoad = async ({ params, platform, url }) => {
 		.prepare(`
 			SELECT question_id, distribution, sample_size
 			FROM human_response_distributions
-			WHERE question_id IN (SELECT id FROM questions WHERE benchmark_source_id = ? AND status = 'published')
+			WHERE question_id IN (${questionIds.map(() => '?').join(',')})
 				AND continent IS NULL
 				AND education_level IS NULL
 				AND age_group IS NULL
 				AND gender IS NULL
 		`)
-		.bind(sourceId)
+		.bind(...questionIds)
 		.all<HumanDistributionRow>();
 
-	// Build human distributions map
-	const humanDistributions = new Map<string, Record<string, number>>();
+	const humanDistributions = new Map<string, { distribution: Record<string, number>; sampleSize: number }>();
 	for (const d of humanResult.results) {
-		humanDistributions.set(d.question_id, JSON.parse(d.distribution));
+		humanDistributions.set(d.question_id, {
+			distribution: JSON.parse(d.distribution),
+			sampleSize: d.sample_size
+		});
 	}
 
-	// Compute stats if not cached
-	if (!sourceStats && modelResponses.size > 0 && humanDistributions.size > 0) {
-		const questionStats = computeQuestionStats(questionMeta, modelResponses, humanDistributions);
-		const { overallScore, overallAiAgreement, overallHumanAgreement } = computeOverallScores(questionStats);
+	// Build questions with full results
+	const questionsWithResults: QuestionWithResults[] = questions.map(q => {
+		const options = q.options ? JSON.parse(q.options) as string[] : [];
+		const questionResponses = responsesByQuestion.get(q.id);
+		const humanData = humanDistributions.get(q.id);
 
-		sourceStats = {
-			overallScore,
-			overallAiAgreement,
-			overallHumanAgreement,
-			questionStats,
-			modelCount: modelResponses.size,
-			questionCount: questions.length,
-			computedAt: new Date().toISOString(),
-			cacheVersion: CACHE_VERSION
-		};
+		// Aggregate AI responses per model, then collect all aggregated answers
+		const aggregatedAnswers: string[] = [];
+		if (questionResponses) {
+			for (const [, data] of questionResponses) {
+				const aggregated = data.responseType === 'ordinal'
+					? computeMedian(data.answers)
+					: computeMode(data.answers);
+				if (aggregated) {
+					aggregatedAnswers.push(aggregated);
+				}
+			}
+		}
 
-		await setCachedSourceStats(kv, cacheKey, sourceStats);
-	}
+		// Build AI distribution from aggregated answers
+		const aiDist: Record<string, number> = {};
+		for (const ans of aggregatedAnswers) {
+			aiDist[ans] = (aiDist[ans] || 0) + 1;
+		}
+		const aiTotal = aggregatedAnswers.length;
 
-	// Build questions with stats for display
-	const questionsWithStats: QuestionWithStats[] = questionMeta.map(q => {
-		const stats = sourceStats?.questionStats.find(s => s.questionId === q.id);
+		// Build AI results for display
+		const aiResults: AggregateResult[] = options.map((opt, i) => {
+			const key = String(i + 1);
+			const count = aiDist[key] || 0;
+			return {
+				answer: key,
+				label: opt,
+				count,
+				percentage: aiTotal > 0 ? (count / aiTotal) * 100 : 0
+			};
+		});
+
+		// Build human results for display
+		let humanResults: AggregateResult[] = [];
+		let humanSampleSize: number | null = null;
+		if (humanData) {
+			const normalizedDist = normalizeDistributionKeys(humanData.distribution, options);
+			const humanTotal = Object.values(normalizedDist).reduce((a, b) => a + b, 0);
+			humanSampleSize = humanData.sampleSize;
+
+			humanResults = options.map((opt, i) => {
+				const key = String(i + 1);
+				const count = normalizedDist[key] || 0;
+				return {
+					answer: key,
+					label: opt,
+					count,
+					percentage: humanTotal > 0 ? (count / humanTotal) * 100 : 0
+				};
+			});
+		}
+
+		// Compute scores
+		let humanAiScore = 0;
+		let aiAgreementScore = 0;
+
+		if (humanData && aiTotal > 0) {
+			const normalizedHuman = normalizeDistributionKeys(humanData.distribution, options);
+			if (q.response_type === 'ordinal') {
+				humanAiScore = ordinalAgreementScore(normalizedHuman, aiDist, options);
+				aiAgreementScore = ordinalInternalAgreement(aggregatedAnswers, options.length);
+			} else {
+				humanAiScore = nominalAgreementScore(normalizedHuman, aiDist);
+				aiAgreementScore = nominalInternalAgreement(aggregatedAnswers);
+			}
+		} else if (aiTotal >= 2) {
+			aiAgreementScore = q.response_type === 'ordinal'
+				? ordinalInternalAgreement(aggregatedAnswers, options.length)
+				: nominalInternalAgreement(aggregatedAnswers);
+		}
+
 		return {
 			id: q.id,
 			text: q.text,
 			category: q.category,
-			responseType: q.responseType,
-			options: q.options,
-			humanMean: stats?.humanMean ?? null,
-			aiMean: stats?.aiMean ?? null,
-			humanMode: stats?.humanMode ?? null,
-			aiMode: stats?.aiMode ?? null,
-			humanAiScore: stats?.humanAiScore ?? 0,
-			aiAgreementScore: stats?.aiAgreementScore ?? 0,
-			humanAgreementScore: stats?.humanAgreementScore ?? null,
-			modelCount: stats?.modelCount ?? 0
+			responseType: q.response_type,
+			options,
+			aiResults,
+			humanResults,
+			humanSampleSize,
+			humanAiScore,
+			aiAgreementScore,
+			modelCount: aiTotal
 		};
 	});
 
 	// Get unique categories
 	const categories = [...new Set(questions.filter(q => q.category).map(q => q.category as string))];
 
-	// Overall AI agreement is computed as part of sourceStats
-	const overallAiAgreement = sourceStats?.overallAiAgreement ?? null;
-	const overallHumanAgreement = sourceStats?.overallHumanAgreement ?? null;
+	// Compute overall scores
+	const questionsWithHumanData = questionsWithResults.filter(q => q.humanResults.length > 0);
+	const overallHumanAiScore = questionsWithHumanData.length > 0
+		? Math.round(questionsWithHumanData.reduce((sum, q) => sum + q.humanAiScore, 0) / questionsWithHumanData.length)
+		: null;
+
+	const questionsWithAiData = questionsWithResults.filter(q => q.modelCount >= 2);
+	const overallAiAgreement = questionsWithAiData.length > 0
+		? Math.round(questionsWithAiData.reduce((sum, q) => sum + q.aiAgreementScore, 0) / questionsWithAiData.length)
+		: null;
 
 	return {
 		source: sourceResult,
-		questions: questionsWithStats,
+		questions: questionsWithResults,
 		categories,
-		overallScore: sourceStats?.overallScore ?? null,
+		overallHumanAiScore,
 		overallAiAgreement,
-		overallHumanAgreement,
-		modelCount: sourceStats?.modelCount ?? 0
+		questionCount: questions.length
 	};
 };
