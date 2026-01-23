@@ -287,9 +287,11 @@ export async function loadQuestionsWithStats(
 			aiConsensus = 100; // Perfect agreement with only one model
 		}
 
-		// AI Confidence (average self-consistency across models)
+		// AI Confidence (harmonic mean of self-consistency across models)
+		// Harmonic mean penalizes low values more than arithmetic mean, giving wider score range
 		if (modelSelfConsistencies.length > 0) {
-			aiConfidence = Math.round(modelSelfConsistencies.reduce((a, b) => a + b, 0) / modelSelfConsistencies.length);
+			const sumReciprocals = modelSelfConsistencies.reduce((sum, s) => sum + 1 / Math.max(1, s), 0);
+			aiConfidence = Math.round(modelSelfConsistencies.length / sumReciprocals);
 		}
 
 		return {
