@@ -115,7 +115,7 @@ function computeQuestionConfidence(
 	questions: Array<{ id: string; options: string[] }>
 ): Map<string, number> {
 	const questionOptionsMap = new Map(questions.map((q) => [q.id, q.options.length]));
-	const questionConfidences = new Map<string, { total: number; count: number }>();
+	const questionConfidences = new Map<string, { consistencies: number[] }>();
 
 	for (const [, data] of rawResponses) {
 		for (const [questionId, { answers, responseType }] of data.byQuestion) {
@@ -131,18 +131,20 @@ function computeQuestionConfidence(
 			}
 
 			if (!questionConfidences.has(questionId)) {
-				questionConfidences.set(questionId, { total: 0, count: 0 });
+				questionConfidences.set(questionId, { consistencies: [] });
 			}
-			const agg = questionConfidences.get(questionId)!;
-			agg.total += sc;
-			agg.count++;
+			questionConfidences.get(questionId)!.consistencies.push(sc);
 		}
 	}
 
-	// Average confidence per question across all models
+	// Harmonic mean of per-model self-consistencies for each question
+	// Harmonic mean penalizes low values more than arithmetic mean, giving wider score range
 	const result = new Map<string, number>();
-	for (const [questionId, { total, count }] of questionConfidences) {
-		result.set(questionId, Math.round(total / count));
+	for (const [questionId, { consistencies }] of questionConfidences) {
+		if (consistencies.length > 0) {
+			const sumReciprocals = consistencies.reduce((sum: number, s: number) => sum + 1 / Math.max(1, s), 0);
+			result.set(questionId, Math.round(consistencies.length / sumReciprocals));
+		}
 	}
 	return result;
 }
@@ -584,46 +586,30 @@ export const load: PageServerLoad = async ({ platform }) => {
 		agg.stats.push(stat);
 	}
 
-	// Pre-group responses by category once (instead of nested O(n³) loop)
-	// Also track model IDs per category (avoids separate SQL query)
-	const responsesByCategory = new Map<
-		string,
-		Array<{ answers: string[]; responseType: string; optionCount: number }>
-	>();
+	// Track model IDs per category (avoids separate SQL query)
 	const modelIdsByCategory = new Map<string, Set<string>>();
 	for (const [, sourceResponses] of responsesBySource) {
 		for (const [modelId, modelData] of sourceResponses) {
-			for (const [questionId, { answers, responseType }] of modelData.byQuestion) {
+			for (const [questionId] of modelData.byQuestion) {
 				const category = questionCategoryMap.get(questionId);
 				if (!category) continue;
-				if (!responsesByCategory.has(category)) {
-					responsesByCategory.set(category, []);
+				if (!modelIdsByCategory.has(category)) {
 					modelIdsByCategory.set(category, new Set());
 				}
-				const options = questionOptionsMap.get(questionId);
-				responsesByCategory.get(category)!.push({
-					answers,
-					responseType,
-					optionCount: options?.length ?? 5
-				});
 				modelIdsByCategory.get(category)!.add(modelId);
 			}
 		}
 	}
 
-	// Compute confidence per category from pre-grouped responses
+	// Compute confidence per category by averaging per-question confidences
+	// Uses the already-computed allQuestionConfidence (which uses harmonic mean per question)
 	const categoryConfidence = new Map<string, number>();
-	for (const [category] of categoryAggregates) {
-		const responses = responsesByCategory.get(category) || [];
-		const consistencies = responses.map(({ answers, responseType, optionCount }) => {
-			if (answers.length < 2) return 100;
-			return responseType === 'ordinal'
-				? ordinalInternalAgreement(answers, optionCount)
-				: nominalInternalAgreement(answers, optionCount);
-		});
+	for (const [category, agg] of categoryAggregates) {
+		const questionIds = agg.stats.map((s) => s.questionId);
+		const confidences = questionIds.map((qId) => allQuestionConfidence.get(qId)).filter((c): c is number => c != null);
 
-		if (consistencies.length > 0) {
-			categoryConfidence.set(category, Math.round(consistencies.reduce((a, b) => a + b, 0) / consistencies.length));
+		if (confidences.length > 0) {
+			categoryConfidence.set(category, Math.round(confidences.reduce((a, b) => a + b, 0) / confidences.length));
 		}
 	}
 

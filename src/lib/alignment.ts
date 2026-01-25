@@ -22,8 +22,10 @@ export interface QuestionStats {
 	modelCount: number;
 }
 
-// Cache version - increment when calculation method changes
-export const CACHE_VERSION = 4;
+// Cache version - combines manual version (increment when calculation changes) with build timestamp
+// The build timestamp ensures cache is busted on every deploy
+const CACHE_SCHEMA_VERSION = 4;
+export const CACHE_VERSION = `${CACHE_SCHEMA_VERSION}-${__BUILD_TIMESTAMP__}`;
 
 export interface SourceStats {
 	overallScore: number; // 0-100: aggregate AI-human agreement
@@ -33,7 +35,7 @@ export interface SourceStats {
 	modelCount: number;
 	questionCount: number;
 	computedAt: string;
-	cacheVersion?: number; // Added in v2 for cache invalidation
+	cacheVersion?: string; // Added in v2 for cache invalidation (format: "schema-timestamp")
 }
 
 // Score display helpers (0-100 scale)
