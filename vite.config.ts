@@ -6,6 +6,9 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
 	plugins: [sveltekit()],
+	define: {
+		__BUILD_TIMESTAMP__: JSON.stringify(Date.now().toString())
+	},
 	server: {
 		allowedHosts: ['dreamscape']
 	},
