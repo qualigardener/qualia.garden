@@ -28,6 +28,7 @@
 			<nav class="flex items-center gap-1">
 				<a href="/questions" class="{linkBase} {isActive('/questions') ? linkActive : linkInactive}"> Questions </a>
 				<a href="/models" class="{linkBase} {isActive('/models') ? linkActive : linkInactive}"> Models </a>
+				<a href="/report" class="{linkBase} {isActive('/report') ? linkActive : linkInactive}"> Report </a>
 				{#if isAdmin}
 					<a href="/responses" class="{linkBase} {isActive('/responses') ? linkActive : linkInactive}"> Responses </a>
 				{/if}
