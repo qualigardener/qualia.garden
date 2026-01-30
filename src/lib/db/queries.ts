@@ -47,7 +47,7 @@ export async function createModel(db: D1Database, data: Omit<Model, 'id' | 'crea
 	const id = nanoid(12);
 	await db
 		.prepare(
-			'INSERT INTO models (id, name, family, openrouter_id, supports_reasoning, release_date, description) VALUES (?, ?, ?, ?, ?, ?, ?)'
+			'INSERT INTO models (id, name, family, openrouter_id, supports_reasoning, release_date, description, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
 		)
 		.bind(
 			id,
@@ -56,7 +56,8 @@ export async function createModel(db: D1Database, data: Omit<Model, 'id' | 'crea
 			data.openrouter_id,
 			data.supports_reasoning ? 1 : 0,
 			data.release_date ?? null,
-			data.description ?? null
+			data.description ?? null,
+			data.size ?? null
 		)
 		.run();
 	return (await getModel(db, id))!;
@@ -66,7 +67,10 @@ export async function updateModel(
 	db: D1Database,
 	id: string,
 	data: Partial<
-		Pick<Model, 'name' | 'family' | 'openrouter_id' | 'active' | 'supports_reasoning' | 'release_date' | 'description'>
+		Pick<
+			Model,
+			'name' | 'family' | 'openrouter_id' | 'active' | 'supports_reasoning' | 'release_date' | 'description' | 'size'
+		>
 	>
 ): Promise<Model | null> {
 	const sets: string[] = [];
@@ -99,6 +103,10 @@ export async function updateModel(
 	if (data.description !== undefined) {
 		sets.push('description = ?');
 		values.push(data.description);
+	}
+	if (data.size !== undefined) {
+		sets.push('size = ?');
+		values.push(data.size);
 	}
 
 	if (sets.length === 0) return getModel(db, id);

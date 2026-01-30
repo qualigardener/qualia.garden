@@ -4,6 +4,7 @@
 export type ResponseType = 'ordinal' | 'nominal';
 export type PollStatus = 'pending' | 'complete' | 'failed';
 export type QuestionStatus = 'draft' | 'published' | 'archived';
+export type ModelSize = 'small' | 'medium' | 'large';
 
 export interface Model {
 	id: string;
@@ -14,6 +15,7 @@ export interface Model {
 	supports_reasoning: boolean;
 	release_date: string | null;
 	description: string | null;
+	size: ModelSize | null;
 	created_at: string;
 }
 

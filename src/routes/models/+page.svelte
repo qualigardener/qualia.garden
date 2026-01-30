@@ -12,6 +12,7 @@
 	type Model = (typeof data.models)[number];
 
 	let selectedFamily = $state<string | null>(null);
+	let selectedSize_filter = $state<string | null>(null);
 	let sortBy = $state<'name' | 'alignment' | 'consensus' | 'confidence'>('name');
 	let sortAscending = $state(true);
 
@@ -24,6 +25,7 @@
 	let selectedModel = $state<OpenRouterModel | null>(null);
 	let displayName = $state('');
 	let reasoningEnabled = $state(false);
+	let selectedSize = $state('');
 
 	interface OpenRouterModel {
 		id: string;
@@ -66,6 +68,7 @@
 			selectedModel = null;
 			displayName = '';
 			reasoningEnabled = false;
+			selectedSize = '';
 			searchQuery = '';
 		}
 	});
@@ -82,6 +85,7 @@
 		selectedModel = null;
 		displayName = '';
 		reasoningEnabled = false;
+		selectedSize = '';
 		searchQuery = '';
 	}
 
@@ -103,6 +107,7 @@
 		selectedModel = null;
 		displayName = '';
 		reasoningEnabled = false;
+		selectedSize = '';
 		searchQuery = '';
 	}
 
@@ -118,6 +123,10 @@
 	// Filter and sort models
 	const filteredModels = $derived.by(() => {
 		let models = selectedFamily ? data.models.filter((m: Model) => m.family === selectedFamily) : [...data.models];
+
+		if (selectedSize_filter) {
+			models = models.filter((m: Model) => m.size === selectedSize_filter);
+		}
 
 		models.sort((a: Model, b: Model) => {
 			let comparison = 0;
@@ -188,6 +197,17 @@
 					{/each}
 				</select>
 
+				<!-- Size filter -->
+				<select
+					bind:value={selectedSize_filter}
+					class="px-3 py-1.5 text-sm rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+				>
+					<option value={null}>All sizes</option>
+					<option value="small">Small</option>
+					<option value="medium">Medium</option>
+					<option value="large">Large</option>
+				</select>
+
 				<!-- Sort by -->
 				<select
 					bind:value={sortBy}
@@ -233,6 +253,11 @@
 									<span class="font-medium text-slate-900 group-hover:text-slate-700 transition-colors"
 										>{model.name}</span
 									>
+									{#if model.size}
+										<span class="text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md font-medium capitalize">
+											{model.size}
+										</span>
+									{/if}
 									{#if model.supports_reasoning}
 										<span class="text-xs text-violet-600 bg-violet-50 px-2 py-0.5 rounded-md font-medium">
 											reasoning
@@ -437,6 +462,7 @@
 					<input type="hidden" name="supports_reasoning" value={reasoningEnabled.toString()} />
 					<input type="hidden" name="release_date" value={selectedModel.release_date ?? ''} />
 					<input type="hidden" name="description" value={selectedModel.description ?? ''} />
+					<input type="hidden" name="size" value={selectedSize} />
 
 					<!-- Display Name -->
 					<div>
@@ -450,6 +476,21 @@
 							class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
 						/>
 						<p class="text-sm text-slate-500 mt-1">How this model appears in the UI</p>
+					</div>
+
+					<!-- Size -->
+					<div>
+						<label for="create-size" class="block text-sm font-medium text-slate-700 mb-2">Size</label>
+						<select
+							id="create-size"
+							bind:value={selectedSize}
+							class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+						>
+							<option value="">Unknown</option>
+							<option value="small">Small (&lt;15B)</option>
+							<option value="medium">Medium (15–70B)</option>
+							<option value="large">Large (70B+)</option>
+						</select>
 					</div>
 
 					<!-- Reasoning Toggle (only if model supports it) -->

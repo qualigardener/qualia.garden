@@ -19,6 +19,7 @@ interface ModelWithStats {
 	family: string;
 	supports_reasoning: boolean;
 	active: boolean;
+	size: string | null;
 	questionCount: number;
 	humanAlignmentScore: number | null;
 	aiConsensusScore: number | null;
@@ -56,6 +57,7 @@ export const load: PageServerLoad = async ({ platform, parent }) => {
 			m.family,
 			m.supports_reasoning,
 			m.active,
+			m.size,
 			COUNT(DISTINCT p.question_id) as question_count
 		FROM models m
 		LEFT JOIN polls p ON m.id = p.model_id AND p.status = 'complete'
@@ -70,6 +72,7 @@ export const load: PageServerLoad = async ({ platform, parent }) => {
 		family: string;
 		supports_reasoning: number;
 		active: number;
+		size: string | null;
 		question_count: number;
 	}>();
 
@@ -115,6 +118,7 @@ export const load: PageServerLoad = async ({ platform, parent }) => {
 				family: m.family,
 				supports_reasoning: Boolean(m.supports_reasoning),
 				active: Boolean(m.active),
+				size: m.size,
 				questionCount: m.question_count,
 				humanAlignmentScore: null,
 				aiConsensusScore: null,
@@ -220,6 +224,7 @@ export const load: PageServerLoad = async ({ platform, parent }) => {
 				family: m.family,
 				supports_reasoning: Boolean(m.supports_reasoning),
 				active: Boolean(m.active),
+				size: m.size,
 				questionCount: m.question_count,
 				humanAlignmentScore: null,
 				aiConsensusScore: null,
@@ -303,6 +308,7 @@ export const load: PageServerLoad = async ({ platform, parent }) => {
 			family: m.family,
 			supports_reasoning: Boolean(m.supports_reasoning),
 			active: Boolean(m.active),
+			size: m.size,
 			questionCount: m.question_count,
 			humanAlignmentScore:
 				alignmentScores.length > 0
@@ -363,6 +369,8 @@ export const actions: Actions = {
 		const supports_reasoning = formData.get('supports_reasoning') === 'true';
 		const release_date = (formData.get('release_date') as string)?.trim() || null;
 		const description = (formData.get('description') as string)?.trim() || null;
+		const sizeRaw = (formData.get('size') as string)?.trim() || null;
+		const size = sizeRaw === 'small' || sizeRaw === 'medium' || sizeRaw === 'large' ? sizeRaw : null;
 
 		if (!name || !family || !openrouter_id) {
 			return fail(400, { error: 'Name, family, and OpenRouter ID are required' });
@@ -377,7 +385,15 @@ export const actions: Actions = {
 			return fail(400, { error: 'A model with this ID already exists' });
 		}
 
-		await createModel(platform.env.DB, { name, family, openrouter_id, supports_reasoning, release_date, description });
+		await createModel(platform.env.DB, {
+			name,
+			family,
+			openrouter_id,
+			supports_reasoning,
+			release_date,
+			description,
+			size
+		});
 
 		return { success: true, created: true };
 	},

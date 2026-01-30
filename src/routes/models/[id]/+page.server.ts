@@ -30,6 +30,7 @@ interface Model {
 	active: boolean;
 	release_date: string | null;
 	description: string | null;
+	size: string | null;
 }
 
 interface ResponseWithQuestionRow {
@@ -96,7 +97,7 @@ export const load: PageServerLoad = async ({ params, platform, parent }) => {
 	// Get model metadata
 	const model = await db
 		.prepare(
-			'SELECT id, name, family, openrouter_id, supports_reasoning, active, release_date, description FROM models WHERE id = ?'
+			'SELECT id, name, family, openrouter_id, supports_reasoning, active, release_date, description, size FROM models WHERE id = ?'
 		)
 		.bind(modelId)
 		.first<Model>();
@@ -546,12 +547,21 @@ export const actions: Actions = {
 		const openrouter_id = (formData.get('openrouter_id') as string)?.trim();
 		const supports_reasoning = formData.get('supports_reasoning') === 'true';
 		const description = (formData.get('description') as string)?.trim() || null;
+		const sizeRaw = (formData.get('size') as string)?.trim() || null;
+		const size = sizeRaw === 'small' || sizeRaw === 'medium' || sizeRaw === 'large' ? sizeRaw : null;
 
 		if (!name || !family || !openrouter_id) {
 			return fail(400, { error: 'Name, family, and OpenRouter ID are required' });
 		}
 
-		await updateModel(platform.env.DB, params.id, { name, family, openrouter_id, supports_reasoning, description });
+		await updateModel(platform.env.DB, params.id, {
+			name,
+			family,
+			openrouter_id,
+			supports_reasoning,
+			description,
+			size
+		});
 
 		return { success: true };
 	},

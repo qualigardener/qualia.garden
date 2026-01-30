@@ -39,7 +39,8 @@
 		family: data.model.family,
 		supportsReasoning: data.model.supports_reasoning,
 		reasoningEnabled: data.model.supports_reasoning,
-		description: data.model.description || ''
+		description: data.model.description || '',
+		size: data.model.size || ''
 	});
 
 	// Track form state separately for user editing
@@ -49,7 +50,8 @@
 		family: '',
 		supportsReasoning: false,
 		reasoningEnabled: false,
-		description: ''
+		description: '',
+		size: ''
 	});
 
 	// Sync form state with initial values when data changes (e.g., after successful save)
@@ -60,6 +62,7 @@
 		formState.supportsReasoning = initialFormState.supportsReasoning;
 		formState.reasoningEnabled = initialFormState.reasoningEnabled;
 		formState.description = initialFormState.description;
+		formState.size = initialFormState.size;
 	});
 
 	const filteredModels = $derived(
@@ -176,6 +179,11 @@
 						>
 							{data.model.family}
 						</a>
+						{#if data.model.size}
+							<span class="text-xs text-slate-600 bg-slate-100 px-2 py-1 rounded-md font-medium capitalize">
+								{data.model.size}
+							</span>
+						{/if}
 						{#if data.model.supports_reasoning}
 							<span class="text-xs text-violet-600 bg-violet-50 px-2 py-1 rounded-md font-medium"> reasoning </span>
 						{/if}
@@ -1311,6 +1319,7 @@
 				<input type="hidden" name="openrouter_id" value={formState.openrouterId} />
 				<input type="hidden" name="family" value={formState.family} />
 				<input type="hidden" name="supports_reasoning" value={formState.reasoningEnabled} />
+				<input type="hidden" name="size" value={formState.size} />
 
 				<!-- Display Name -->
 				<div>
@@ -1337,6 +1346,21 @@
 						class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
 						placeholder="Brief description of this model..."
 					></textarea>
+				</div>
+
+				<!-- Size -->
+				<div>
+					<label for="modal-size" class="block text-sm font-medium text-slate-700 mb-2">Size</label>
+					<select
+						id="modal-size"
+						bind:value={formState.size}
+						class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+					>
+						<option value="">Unknown</option>
+						<option value="small">Small (&lt;15B)</option>
+						<option value="medium">Medium (15–70B)</option>
+						<option value="large">Large (70B+)</option>
+					</select>
 				</div>
 
 				<!-- Reasoning Toggle (only show if model supports it) -->
