@@ -503,8 +503,8 @@ export async function getTagsForQuestion(db: D1Database, questionId: string): Pr
 export async function getTagsForQuestions(db: D1Database, questionIds: string[]): Promise<Map<string, Tag[]>> {
 	if (questionIds.length === 0) return new Map();
 
-	// Batch to avoid SQLite's 999 parameter limit
-	const BATCH_SIZE = 500;
+	// Batch to avoid D1's SQL variable limit (lower than SQLite's 999)
+	const BATCH_SIZE = 100;
 	const tagMap = new Map<string, Tag[]>();
 
 	for (let i = 0; i < questionIds.length; i += BATCH_SIZE) {
