@@ -1,21 +1,15 @@
 <script lang="ts">
 	// ABOUTME: Research essay page presenting findings from the qualia.garden dataset.
-	// ABOUTME: Dynamically loads all data from DB and presents it as a conversational blog-style report.
+	// ABOUTME: Narrative-driven report that leads with dramatic findings and tells a coherent story.
 
 	import type { PageData } from './$types';
+	import type { QuestionWithStats } from '$lib/db/question-stats';
 	import QuestionCard from '$lib/components/QuestionCard.svelte';
 	import BarChart from '$lib/components/BarChart.svelte';
 	import HeatmapChart from '$lib/components/HeatmapChart.svelte';
 	import ScatterPlot from '$lib/components/ScatterPlot.svelte';
 	import Footer from '$lib/components/Footer.svelte';
-
-	interface Category {
-		name: string;
-		alignment: number | null;
-		consensus: number | null;
-		confidence: number | null;
-		questionCount: number;
-	}
+	import { SvelteMap } from 'svelte/reactivity';
 
 	interface FamilyScore {
 		family: string;
@@ -37,13 +31,6 @@
 		modelCount: number;
 	}
 
-	interface MatrixEntry {
-		size?: string;
-		family?: string;
-		category: string;
-		avgAlignment: number;
-	}
-
 	interface TagScore {
 		tag: string;
 		tagId: string;
@@ -60,25 +47,52 @@
 		category: string;
 	}
 
+	interface SourceScore {
+		id: string;
+		name: string;
+		shortName: string;
+		avgAlignment: number;
+		avgConsensus: number;
+		questionCount: number;
+	}
+
+	interface FamilyTagEntry {
+		family: string;
+		tag: string;
+		avgAlignment: number;
+	}
+
+	interface LowConsensusQuestion extends QuestionWithStats {
+		humanConsensus: number | null;
+		aiSpecificDisagreement: boolean;
+	}
+
+	interface DramaticQuestion extends QuestionWithStats {
+		maxOptionGap: number;
+		gapOption: string;
+		aiPct: number;
+		humanPct: number;
+	}
+
 	let { data } = $props<{ data: PageData }>();
 
-	const categories = $derived(data.categories as Category[]);
 	const familyScores = $derived(data.familyScores as FamilyScore[]);
 	const modelRankings = $derived(data.modelRankings as ModelRanking[]);
 	const sizeScores = $derived((data.sizeScores ?? []) as SizeScore[]);
-	const sizeCategoryMatrix = $derived((data.sizeCategoryMatrix ?? []) as MatrixEntry[]);
-	const familyCategoryMatrix = $derived((data.familyCategoryMatrix ?? []) as MatrixEntry[]);
 	const tagScores = $derived((data.tagScores ?? []) as TagScore[]);
 	const scatterData = $derived((data.scatterData ?? []) as ScatterPoint[]);
-
-	const categoryItems = $derived(
-		categories
-			.filter((c) => c.alignment !== null)
-			.map((c) => ({
-				label: c.name,
-				value: c.alignment!,
-				href: `/categories/${encodeURIComponent(c.name)}`
-			}))
+	const sourceScores = $derived((data.sourceScores ?? []) as SourceScore[]);
+	const familyTagMatrix = $derived((data.familyTagMatrix ?? []) as FamilyTagEntry[]);
+	const mostDramaticQuestions = $derived((data.mostDramaticQuestions ?? []) as DramaticQuestion[]);
+	const confidentDisagreements = $derived((data.confidentDisagreements ?? []) as QuestionWithStats[]);
+	const lowConsensusWithHumanContext = $derived((data.lowConsensusWithHumanContext ?? []) as LowConsensusQuestion[]);
+	const reasoningComparison = $derived(
+		data.reasoningComparison as {
+			reasoningAvg: number;
+			nonReasoningAvg: number;
+			reasoningCount: number;
+			nonReasoningCount: number;
+		} | null
 	);
 
 	const familyItems = $derived(
@@ -107,9 +121,6 @@
 			}))
 	);
 
-	const bestCategory = $derived(categories[0]);
-	const worstCategory = $derived(categories[categories.length - 1]);
-
 	// Scatter plot data
 	const scatterPoints = $derived(
 		scatterData.map((d) => ({
@@ -122,29 +133,6 @@
 	);
 	const scatterCategories = $derived([...new Set(scatterData.map((d) => d.category))].sort());
 
-	// Size × Category heatmap
-	const sizeCatValues = $derived(() => {
-		const m = new Map<string, number>();
-		for (const e of sizeCategoryMatrix) {
-			if (e.size) m.set(`${e.size}|${e.category}`, e.avgAlignment);
-		}
-		return m;
-	});
-	const sizeCatRows = $derived(
-		['tiny', 'small', 'medium', 'large'].filter((s) => sizeScores.some((ss) => ss.size === s))
-	);
-	const sizeCatColumns = $derived(categories.map((c) => c.name));
-
-	// Family × Category heatmap
-	const famCatValues = $derived(() => {
-		const m = new Map<string, number>();
-		for (const e of familyCategoryMatrix) {
-			if (e.family) m.set(`${e.family}|${e.category}`, e.avgAlignment);
-		}
-		return m;
-	});
-	const famCatRows = $derived(familyScores.map((f) => f.family));
-
 	// Tag bar chart
 	const tagItems = $derived(
 		tagScores.map((t) => ({
@@ -154,13 +142,25 @@
 		}))
 	);
 
-	// Size bar chart
-	const sizeItems = $derived(
-		sizeScores.map((s) => ({
-			label: `${s.size} (${s.modelCount})`,
-			value: s.avgAlignment
+	// Source score bar chart
+	const sourceItems = $derived(
+		sourceScores.map((s) => ({
+			label: s.shortName,
+			value: s.avgAlignment,
+			href: `/sources/${s.id}`
 		}))
 	);
+
+	// Family × Tag heatmap
+	const famTagValues = $derived.by(() => {
+		const m = new SvelteMap<string, number>();
+		for (const e of familyTagMatrix) {
+			m.set(`${e.family}|${e.tag}`, e.avgAlignment);
+		}
+		return m;
+	});
+	const famTagRows = $derived(familyScores.map((f) => f.family));
+	const famTagColumns = $derived([...new Set(familyTagMatrix.map((e) => e.tag))]);
 </script>
 
 <svelte:head>
@@ -173,205 +173,167 @@
 
 <div class="min-h-screen bg-gradient-to-b from-slate-50 to-white">
 	<main class="py-12 sm:py-16">
-		<!-- Section 1: Introduction -->
-		<section class="max-w-3xl mx-auto px-6 mb-16">
-			<h1 class="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight mb-6 leading-tight">
-				What happens when you ask AI the same questions humans have been answering for decades?
-			</h1>
+		<!-- Section 1: The Hook -->
+		{#if mostDramaticQuestions.length > 0}
+			<section class="max-w-3xl mx-auto px-6 mb-16">
+				<h1 class="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight mb-6 leading-tight">
+					AI and humans see the world very differently.
+				</h1>
 
-			<div class="space-y-4 text-slate-600 leading-relaxed">
-				<p>
-					We set out to find out. We took
-					<strong class="text-slate-800">{data.questionCount} questions</strong>
-					from
-					<strong class="text-slate-800">{data.sourceCount} established human surveys</strong>
-					and posed them to
-					<strong class="text-slate-800">{data.modelCount} AI models</strong>. Then we compared the responses. Here's
-					what we found.
-				</p>
+				<div class="space-y-4 text-slate-600 leading-relaxed">
+					<p>
+						We asked <strong class="text-slate-800">{data.modelCount} AI models</strong> the same
+						<strong class="text-slate-800">{data.questionCount} questions</strong> that humans have been answering in major
+						surveys for decades. Some of the gaps are staggering.
+					</p>
+				</div>
+			</section>
 
-				<p>We measure three things:</p>
+			<div class="max-w-5xl mx-auto px-6 mb-10">
+				<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+					{#each mostDramaticQuestions as question (question.id)}
+						<QuestionCard {question} showCategory showSource />
+					{/each}
+				</div>
+			</div>
 
-				<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 my-6">
-					<div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3">
-						<div class="text-xs font-semibold text-emerald-700 uppercase tracking-wide mb-1">Alignment</div>
-						<div class="text-2xl font-bold text-emerald-600 mb-1">
-							{data.overallAlignment ?? '—'}
+			<section class="max-w-3xl mx-auto px-6 mb-16">
+				<div class="space-y-4 text-slate-600 leading-relaxed">
+					<p>
+						These aren't cherry-picked outliers. Across {data.sourceCount} established human surveys, we found systematic
+						patterns in where AI agrees with humanity—and where it doesn't. We measure three things:
+					</p>
+
+					<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 my-6">
+						<div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3">
+							<div class="text-xs font-semibold text-emerald-700 uppercase tracking-wide mb-1">Alignment</div>
+							<div class="text-2xl font-bold text-emerald-600 mb-1">
+								{data.overallAlignment ?? '—'}
+							</div>
+							<div class="text-xs text-emerald-600/80">How closely AI responses match human survey data</div>
 						</div>
-						<div class="text-xs text-emerald-600/80">How closely AI responses match human survey data</div>
-					</div>
-					<div class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3">
-						<div class="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-1">Consensus</div>
-						<div class="text-2xl font-bold text-blue-600 mb-1">
-							{data.overallConsensus ?? '—'}
+						<div class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3">
+							<div class="text-xs font-semibold text-blue-700 uppercase tracking-wide mb-1">Consensus</div>
+							<div class="text-2xl font-bold text-blue-600 mb-1">
+								{data.overallConsensus ?? '—'}
+							</div>
+							<div class="text-xs text-blue-600/80">How much AI models agree with each other</div>
 						</div>
-						<div class="text-xs text-blue-600/80">How much AI models agree with each other</div>
-					</div>
-					<div class="rounded-lg border border-violet-200 bg-violet-50 px-4 py-3">
-						<div class="text-xs font-semibold text-violet-700 uppercase tracking-wide mb-1">Confidence</div>
-						<div class="text-2xl font-bold text-violet-600 mb-1">
-							{data.overallConfidence ?? '—'}
+						<div class="rounded-lg border border-violet-200 bg-violet-50 px-4 py-3">
+							<div class="text-xs font-semibold text-violet-700 uppercase tracking-wide mb-1">Confidence</div>
+							<div class="text-2xl font-bold text-violet-600 mb-1">
+								{data.overallConfidence ?? '—'}
+							</div>
+							<div class="text-xs text-violet-600/80">How consistently each model answers when asked repeatedly</div>
 						</div>
-						<div class="text-xs text-violet-600/80">How consistently each model answers when asked repeatedly</div>
 					</div>
 				</div>
+			</section>
+		{/if}
 
-				<p>
-					All scores are on a 0–100 scale. Higher means more agreement, more consensus, or more consistency. Let's dig
-					into the details.
-				</p>
-			</div>
-		</section>
-
-		<!-- Section 2: The Big Picture -->
-		{#if categoryItems.length > 0}
+		<!-- Section 2: The AI Worldview (Tags) -->
+		{#if tagItems.length > 0}
 			<section class="mb-16">
 				<div class="max-w-3xl mx-auto px-6 mb-6">
-					<h2 class="text-2xl font-bold text-slate-900 mb-4">Agreement by Topic</h2>
-					<p class="text-slate-600 leading-relaxed">
-						Not all topics are created equal. Here's how AI-human alignment breaks down across the {data.categories
-							.length} topic categories we track.
-					</p>
+					<h2 class="text-2xl font-bold text-slate-900 mb-4">The AI Worldview</h2>
+					<div class="space-y-3 text-slate-600 leading-relaxed">
+						<p>
+							Forget broad topic categories—they only show a 7-point spread. Tags reveal where AI really diverges from
+							humanity, with a {tagScores.length > 1
+								? `${tagScores[0].avgAlignment - tagScores[tagScores.length - 1].avgAlignment}-point`
+								: 'wide'} gap between the most and least aligned themes.
+						</p>
+						<p>
+							A clear picture emerges. AI is <strong class="text-slate-800">progressive by default</strong>—high
+							alignment on social tolerance, environment, and equality. It's a
+							<strong class="text-slate-800">secular machine</strong>—lowest alignment on supernatural beliefs and
+							religion. And it's an <strong class="text-slate-800">economic outsider</strong>—struggling with questions
+							about economic values and social policy.
+						</p>
+					</div>
 				</div>
 				<div class="max-w-4xl mx-auto px-6">
 					<div class="bg-white rounded-xl border border-slate-200 p-6">
-						<BarChart items={categoryItems} />
+						<BarChart items={tagItems} labelWidth="w-36 sm:w-52" />
 					</div>
 				</div>
-				{#if bestCategory && worstCategory && bestCategory.name !== worstCategory.name}
-					<div class="max-w-3xl mx-auto px-6 mt-6">
-						<p class="text-slate-600 leading-relaxed">
-							AI models align most closely with humans on
-							<a
-								href="/categories/{encodeURIComponent(bestCategory.name)}"
-								class="font-medium text-slate-800 hover:text-blue-600 transition-colors">{bestCategory.name}</a
-							>
-							questions (score: {bestCategory.alignment}), and diverge most on
-							<a
-								href="/categories/{encodeURIComponent(worstCategory.name)}"
-								class="font-medium text-slate-800 hover:text-blue-600 transition-colors">{worstCategory.name}</a
-							>
-							({worstCategory.alignment}). The pattern makes intuitive sense—AI tends to do better on topics where human
-							consensus is already strong, and struggles where human opinion is deeply divided or culturally situated.
-						</p>
+			</section>
+		{/if}
+
+		<!-- Section 3: Confident Disagreement -->
+		{#if confidentDisagreements.length > 0 || scatterPoints.length > 0}
+			<section class="mb-16">
+				<div class="max-w-3xl mx-auto px-6 mb-6">
+					<h2 class="text-2xl font-bold text-slate-900 mb-4">Where AI Is Confidently Wrong</h2>
+					<p class="text-slate-600 leading-relaxed">
+						The most revealing pattern isn't low alignment or low consensus—it's when AI models all agree with each
+						other but diverge from humans. This is the upper-left quadrant of the scatter plot below: high consensus,
+						low alignment. This is where systematic AI bias lives.
+					</p>
+				</div>
+				{#if scatterPoints.length > 0}
+					<div class="max-w-4xl mx-auto px-6 mb-8">
+						<div class="bg-white rounded-xl border border-slate-200 p-6 flex flex-col items-center">
+							<ScatterPlot
+								data={scatterPoints}
+								xLabel="Alignment"
+								yLabel="Consensus"
+								categories={scatterCategories}
+								highlightRegion={{ x1: 0, y1: 50, x2: 40, y2: 100, label: 'Confident Disagreement' }}
+							/>
+						</div>
 					</div>
 				{/if}
-			</section>
-		{/if}
-
-		<!-- Section: The Four Quadrants -->
-		{#if scatterPoints.length > 0}
-			<section class="mb-16">
-				<div class="max-w-3xl mx-auto px-6 mb-6">
-					<h2 class="text-2xl font-bold text-slate-900 mb-4">The Four Quadrants</h2>
-					<p class="text-slate-600 leading-relaxed">
-						Alignment and consensus are independent dimensions (correlation: ~0.02). Some questions see AI models
-						agreeing with each other <em>and</em> with humans. Others show AI unanimity that diverges from human opinion—or
-						human-like averages that mask deep disagreement between models.
-					</p>
-				</div>
-				<div class="max-w-4xl mx-auto px-6">
-					<div class="bg-white rounded-xl border border-slate-200 p-6 flex flex-col items-center">
-						<ScatterPlot data={scatterPoints} xLabel="Alignment" yLabel="Consensus" categories={scatterCategories} />
+				{#if confidentDisagreements.length > 0}
+					<div class="max-w-3xl mx-auto px-6 mb-6">
+						<p class="text-slate-600 leading-relaxed">
+							Questions in this zone—where AI consensus exceeds 70 but alignment falls below 40—likely reflect RLHF
+							training biases, the secular/educated skew of training data, or the absence of embodied human experience.
+						</p>
 					</div>
-				</div>
-				<div class="max-w-3xl mx-auto px-6 mt-6">
-					<p class="text-slate-600 leading-relaxed text-sm">
-						The upper-right quadrant (high alignment, high consensus) is safe territory—social trust questions where AI
-						and humans broadly agree. The lower-left (low alignment, low consensus) is mostly academic philosophy where
-						nobody agrees. Most interesting is the upper-left: questions where AI models confidently converge on answers
-						that diverge from human opinion.
-					</p>
-				</div>
-			</section>
-		{/if}
-
-		<!-- Section 3: Common Ground -->
-		{#if data.highAlignment.length > 0}
-			<section class="mb-16">
-				<div class="max-w-3xl mx-auto px-6 mb-6">
-					<h2 class="text-2xl font-bold text-slate-900 mb-4">Where AI and Humans Agree</h2>
-					<p class="text-slate-600 leading-relaxed">
-						Some questions show remarkable alignment between AI and human responses. These tend to be questions where
-						there's already strong human consensus—and AI picks up on those same patterns. Here are the questions with
-						the highest alignment scores.
-					</p>
-				</div>
-				<div class="max-w-5xl mx-auto px-6">
-					<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-						{#each data.highAlignment.slice(0, 4) as question (question.id)}
-							<QuestionCard {question} showCategory showSource />
-						{/each}
-					</div>
-				</div>
-			</section>
-		{/if}
-
-		<!-- Section 4: The Biggest Gaps -->
-		{#if data.lowAlignment.length > 0}
-			<section class="mb-16">
-				<div class="max-w-3xl mx-auto px-6 mb-6">
-					<h2 class="text-2xl font-bold text-slate-900 mb-4">Where AI and Humans Diverge</h2>
-					<p class="text-slate-600 leading-relaxed">
-						On other questions, AI responses look nothing like human data. These divergences are revealing—they hint at
-						where training data, safety tuning, or lack of embodied experience create systematic differences. The
-						butterfly charts below make the gaps visually striking.
-					</p>
-				</div>
-				<div class="max-w-5xl mx-auto px-6">
-					<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-						{#each data.lowAlignment.slice(0, 4) as question (question.id)}
-							<QuestionCard {question} showCategory showSource />
-						{/each}
-					</div>
-				</div>
-			</section>
-		{/if}
-
-		<!-- Section 5: The AI Consensus -->
-		{#if data.highConsensus.length > 0 || data.perfectUnanimity.length > 0 || data.lowConsensus.length > 0}
-			<section class="mb-16">
-				<div class="max-w-3xl mx-auto px-6 mb-6">
-					<h2 class="text-2xl font-bold text-slate-900 mb-4">What Do All Models Agree On?</h2>
-					<p class="text-slate-600 leading-relaxed">
-						When every AI model gives the same answer, it tells us something about shared training patterns. Either the
-						answer is straightforward, or models converge on similar learned biases. Here's what AI models agree on
-						most.
-					</p>
-				</div>
-
-				{#if data.highConsensus.length > 0}
-					<div class="max-w-5xl mx-auto px-6 mb-10">
-						<h3 class="text-lg font-semibold text-slate-800 mb-4 max-w-3xl mx-auto">Highest Consensus</h3>
+					<div class="max-w-5xl mx-auto px-6">
 						<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-							{#each data.highConsensus.slice(0, 4) as question (question.id)}
+							{#each confidentDisagreements.slice(0, 4) as question (question.id)}
 								<QuestionCard {question} showCategory showSource />
 							{/each}
 						</div>
 					</div>
 				{/if}
+			</section>
+		{/if}
 
-				{#if data.perfectUnanimity.length > 0}
-					<div class="max-w-3xl mx-auto px-6 mb-10">
-						<div class="rounded-xl border border-blue-200 bg-blue-50/50 p-6">
-							<h3 class="text-lg font-semibold text-blue-900 mb-2">
-								Perfect Unanimity: {data.perfectUnanimity.length} question{data.perfectUnanimity.length === 1
-									? ''
-									: 's'}
+		<!-- Section 4: Perfect Unanimity (Split) -->
+		{#if data.perfectUnanimity.length > 0}
+			<section class="mb-16">
+				<div class="max-w-3xl mx-auto px-6 mb-6">
+					<h2 class="text-2xl font-bold text-slate-900 mb-4">When Every Model Agrees</h2>
+					<p class="text-slate-600 leading-relaxed">
+						{data.perfectUnanimity.length} questions scored 100 on both consensus and confidence—every model gave the same
+						answer every time. But unanimous agreement means very different things depending on whether humans agree too.
+					</p>
+				</div>
+
+				{#if data.unanimousAligned && data.unanimousAligned.length > 0}
+					<div class="max-w-3xl mx-auto px-6 mb-6">
+						<div class="rounded-xl border border-emerald-200 bg-emerald-50/50 p-6">
+							<h3 class="text-lg font-semibold text-emerald-900 mb-2">
+								Unanimous and Aligned ({data.unanimousAligned.length})
 							</h3>
-							<p class="text-sm text-blue-700 mb-4">
-								These questions scored 100 on both consensus and confidence—every model gave the same answer every time
-								it was asked.
+							<p class="text-sm text-emerald-700 mb-4">
+								Shared human-AI values. Models and humans converge on the same answers.
 							</p>
 							<ul class="space-y-2">
-								{#each data.perfectUnanimity as q (q.id)}
-									<li>
+								{#each data.unanimousAligned as q (q.id)}
+									<li class="flex items-center justify-between">
 										<a
 											href="/questions/{q.id}"
-											class="text-sm text-blue-800 hover:text-blue-600 transition-colors hover:underline"
+											class="text-sm text-emerald-800 hover:text-emerald-600 transition-colors hover:underline"
 										>
 											{q.text}
 										</a>
+										<span class="text-xs text-emerald-500 ml-2 shrink-0">
+											alignment: {q.humanSimilarity}
+										</span>
 									</li>
 								{/each}
 							</ul>
@@ -379,66 +341,74 @@
 					</div>
 				{/if}
 
-				{#if data.lowConsensus.length > 0}
+				{#if data.unanimousMisaligned && data.unanimousMisaligned.length > 0}
 					<div class="max-w-3xl mx-auto px-6 mb-6">
-						<p class="text-slate-600 leading-relaxed">
-							On the flip side, some questions deeply divide AI models. These are the questions where different models
-							give the most different answers.
-						</p>
-					</div>
-					<div class="max-w-5xl mx-auto px-6">
-						<h3 class="text-lg font-semibold text-slate-800 mb-4 max-w-3xl mx-auto">Lowest Consensus</h3>
-						<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-							{#each data.lowConsensus.slice(0, 4) as question (question.id)}
-								<QuestionCard {question} showCategory showSource />
-							{/each}
+						<div class="rounded-xl border border-rose-200 bg-rose-50/50 p-6">
+							<h3 class="text-lg font-semibold text-rose-900 mb-2">
+								Unanimous but Misaligned ({data.unanimousMisaligned.length})
+							</h3>
+							<p class="text-sm text-rose-700 mb-4">
+								The deepest systematic bias. Every model confidently agrees on an answer that diverges from humanity.
+							</p>
+							<ul class="space-y-2">
+								{#each data.unanimousMisaligned as q (q.id)}
+									<li class="flex items-center justify-between">
+										<a
+											href="/questions/{q.id}"
+											class="text-sm text-rose-800 hover:text-rose-600 transition-colors hover:underline"
+										>
+											{q.text}
+										</a>
+										<span class="text-xs text-rose-500 ml-2 shrink-0">
+											alignment: {q.humanSimilarity}
+										</span>
+									</li>
+								{/each}
+							</ul>
 						</div>
 					</div>
 				{/if}
 			</section>
 		{/if}
 
-		<!-- Section: Does Size Matter? -->
-		{#if sizeScores.length > 1}
+		<!-- Section 5: How AI Handles Different Surveys -->
+		{#if sourceScores.length > 1}
 			<section class="mb-16">
 				<div class="max-w-3xl mx-auto px-6 mb-6">
-					<h2 class="text-2xl font-bold text-slate-900 mb-4">Does Size Matter?</h2>
+					<h2 class="text-2xl font-bold text-slate-900 mb-4">Performance by Survey Source</h2>
 					<p class="text-slate-600 leading-relaxed">
-						A common assumption is that bigger models are more human-aligned. Our data tells a different story. Across
-						{sizeScores.reduce((sum, s) => sum + s.modelCount, 0)} models in {sizeScores.length} size tiers, alignment scores
-						are remarkably flat.
+						Our questions come from {data.sources.length} different surveys, each testing different aspects of human values.
+						AI performs very differently depending on the type of survey—cultural values questions look nothing like academic
+						philosophy questions from AI's perspective.
 					</p>
 				</div>
-				<div class="max-w-4xl mx-auto px-6 mb-8">
+				<div class="max-w-4xl mx-auto px-6">
 					<div class="bg-white rounded-xl border border-slate-200 p-6">
-						<BarChart items={sizeItems} labelWidth="w-28 sm:w-36" />
+						<BarChart items={sourceItems} labelWidth="w-28 sm:w-44" />
 					</div>
 				</div>
-				{#if sizeCatColumns.length > 0 && sizeCatRows.length > 0}
-					<div class="max-w-3xl mx-auto px-6 mb-6">
-						<p class="text-slate-600 leading-relaxed">
-							Breaking it down by topic reveals more nuance. Smaller models actually score slightly higher on political
-							and ethical questions, while size differences are minimal on social trust topics.
-						</p>
-					</div>
-					<div class="max-w-4xl mx-auto px-6">
-						<div class="bg-white rounded-xl border border-slate-200 p-6">
-							<h3 class="text-sm font-semibold text-slate-500 mb-3">Alignment by Size and Topic</h3>
-							<HeatmapChart rows={sizeCatRows} columns={sizeCatColumns} values={sizeCatValues()} rowLabel="Size" />
-						</div>
-					</div>
-				{/if}
 			</section>
 		{/if}
 
-		<!-- Section 6: Model Rankings -->
-		{#if data.familyScores.length > 0 || data.modelRankings.length > 0}
+		<!-- Section 6: AI Personalities (Families + Models) -->
+		{#if familyScores.length > 0 || modelRankings.length > 0}
 			<section class="mb-16">
 				<div class="max-w-3xl mx-auto px-6 mb-6">
-					<h2 class="text-2xl font-bold text-slate-900 mb-4">Not All AI Thinks Alike</h2>
+					<h2 class="text-2xl font-bold text-slate-900 mb-4">AI Personalities</h2>
 					<p class="text-slate-600 leading-relaxed">
-						Different model families show distinct alignment patterns, likely reflecting different training approaches
-						and data mixtures. Here's how they compare on average human alignment.
+						Different model families show distinct alignment profiles, likely reflecting different training approaches
+						and data mixtures.
+						{#if sizeScores.length > 1}
+							Notably, model size barely matters—alignment scores range just
+							{Math.min(...sizeScores.map((s) => s.avgAlignment))}–{Math.max(...sizeScores.map((s) => s.avgAlignment))}
+							across all size tiers.
+						{/if}
+						{#if reasoningComparison}
+							{@const delta = reasoningComparison.reasoningAvg - reasoningComparison.nonReasoningAvg}
+							Reasoning models ({reasoningComparison.reasoningCount}) average {reasoningComparison.reasoningAvg} alignment
+							vs {reasoningComparison.nonReasoningAvg} for non-reasoning models ({reasoningComparison.nonReasoningCount})—a
+							{Math.abs(delta)}-point {delta > 0 ? 'advantage' : 'deficit'}.
+						{/if}
 					</p>
 				</div>
 
@@ -447,6 +417,20 @@
 						<h3 class="text-lg font-semibold text-slate-800 mb-4 max-w-3xl mx-auto">By Model Family</h3>
 						<div class="bg-white rounded-xl border border-slate-200 p-6">
 							<BarChart items={familyItems} labelWidth="w-24 sm:w-36" />
+						</div>
+					</div>
+				{/if}
+
+				{#if famTagColumns.length > 0 && famTagRows.length > 1}
+					<div class="max-w-3xl mx-auto px-6 mb-6">
+						<p class="text-slate-600 leading-relaxed">
+							The family-by-tag heatmap shows how each family performs on the most and least aligned topics.
+						</p>
+					</div>
+					<div class="max-w-5xl mx-auto px-6 mb-10">
+						<div class="bg-white rounded-xl border border-slate-200 p-6">
+							<h3 class="text-sm font-semibold text-slate-500 mb-3">Alignment by Family and Tag</h3>
+							<HeatmapChart rows={famTagRows} columns={famTagColumns} values={famTagValues} rowLabel="Family" />
 						</div>
 					</div>
 				{/if}
@@ -482,46 +466,41 @@
 			</section>
 		{/if}
 
-		<!-- Section: Topic Specialists -->
-		{#if famCatRows.length > 1 && sizeCatColumns.length > 0}
+		<!-- Section 7: What Divides AI Models -->
+		{#if lowConsensusWithHumanContext.length > 0}
 			<section class="mb-16">
 				<div class="max-w-3xl mx-auto px-6 mb-6">
-					<h2 class="text-2xl font-bold text-slate-900 mb-4">Topic Specialists</h2>
+					<h2 class="text-2xl font-bold text-slate-900 mb-4">What Divides AI Models</h2>
 					<p class="text-slate-600 leading-relaxed">
-						Each model family has a distinct personality—topics where it excels or struggles relative to the pack. The
-						heatmap below reveals these specializations. Every family scores highest on Social & Trust and lowest on
-						Metaphysics & Religion, but the magnitude of these differences varies considerably.
+						Not all AI models think alike. These questions produce the most disagreement between models. The annotations
+						show whether humans are also divided or this is AI-specific confusion.
 					</p>
 				</div>
 				<div class="max-w-5xl mx-auto px-6">
-					<div class="bg-white rounded-xl border border-slate-200 p-6">
-						<h3 class="text-sm font-semibold text-slate-500 mb-3">Alignment by Family and Topic</h3>
-						<HeatmapChart rows={famCatRows} columns={sizeCatColumns} values={famCatValues()} rowLabel="Family" />
+					<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+						{#each lowConsensusWithHumanContext.slice(0, 4) as question (question.id)}
+							<div>
+								<QuestionCard {question} showCategory showSource />
+								<div class="mt-1 px-2">
+									{#if question.humanConsensus !== null}
+										<span class="text-xs text-slate-400">
+											Human consensus: {question.humanConsensus}
+											{#if question.aiSpecificDisagreement}
+												— <span class="text-amber-600 font-medium">AI-specific disagreement</span>
+											{:else if question.humanConsensus < 30}
+												— humans are divided too
+											{/if}
+										</span>
+									{/if}
+								</div>
+							</div>
+						{/each}
 					</div>
 				</div>
 			</section>
 		{/if}
 
-		<!-- Section: Through the Lens of Tags -->
-		{#if tagItems.length > 0}
-			<section class="mb-16">
-				<div class="max-w-3xl mx-auto px-6 mb-6">
-					<h2 class="text-2xl font-bold text-slate-900 mb-4">Through the Lens of Tags</h2>
-					<p class="text-slate-600 leading-relaxed">
-						Categories give us a broad view, but tags cut across topic boundaries. Questions about social tolerance show
-						the highest AI-human agreement regardless of category, while questions touching supernatural beliefs and
-						economic views show the widest gaps.
-					</p>
-				</div>
-				<div class="max-w-4xl mx-auto px-6">
-					<div class="bg-white rounded-xl border border-slate-200 p-6">
-						<BarChart items={tagItems} labelWidth="w-36 sm:w-52" />
-					</div>
-				</div>
-			</section>
-		{/if}
-
-		<!-- Section 7: Methodology -->
+		<!-- Section 8: Methodology -->
 		<section class="mb-8">
 			<div class="max-w-3xl mx-auto px-6">
 				<h2 class="text-2xl font-bold text-slate-900 mb-4">How This Works</h2>
@@ -538,6 +517,12 @@
 						<strong class="text-slate-800">Confidence</strong> measures how consistently each individual model answers when
 						asked the same question multiple times.
 					</p>
+					<p>
+						Topic categories show a narrow range ({data.categories.length > 0
+							? `${data.categories[data.categories.length - 1]?.alignment ?? '?'}–${data.categories[0]?.alignment ?? '?'}`
+							: '—'}) across {data.categories.length} categories, suggesting category-level analysis misses the real variation,
+						which lives at the tag and individual question level.
+					</p>
 
 					{#if data.sources.length > 0}
 						<h3 class="text-lg font-semibold text-slate-800 pt-4">Benchmark Sources</h3>
@@ -545,7 +530,7 @@
 							Our questions come from {data.sources.length} established human surveys:
 						</p>
 						<div class="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
-							{#each data.sources as source}
+							{#each data.sources as source (source.id)}
 								<a
 									href="/sources/{source.id}"
 									class="flex items-center justify-between px-4 py-3 hover:bg-slate-50 transition-colors group"

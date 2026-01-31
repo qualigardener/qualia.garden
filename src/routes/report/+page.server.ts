@@ -1,10 +1,10 @@
 // ABOUTME: Report page data loader.
-// ABOUTME: Loads all data for the research essay: question stats, model rankings, category/source aggregations.
+// ABOUTME: Loads all data for the narrative-driven research essay with dramatic findings, tag analysis, and model personalities.
 
 import type { PageServerLoad } from './$types';
 import { loadQuestionsWithStats, computeOverallStats, type QuestionWithStats } from '$lib/db/question-stats';
 import { getLatestPollFilter, getTagsForQuestions } from '$lib/db/queries';
-import { ordinalAgreementScore, nominalAgreementScore } from '$lib/alignment';
+import { ordinalAgreementScore, nominalAgreementScore, distributionInternalAgreement } from '$lib/alignment';
 
 interface SourceRow {
 	id: string;
@@ -20,6 +20,7 @@ interface ModelRow {
 	name: string;
 	family: string;
 	size: string | null;
+	supports_reasoning: boolean;
 }
 
 interface ResponseRow {
@@ -67,6 +68,8 @@ export const load: PageServerLoad = async ({ platform }) => {
 		highConsensus: [] as QuestionWithStats[],
 		lowConsensus: [] as QuestionWithStats[],
 		perfectUnanimity: [] as QuestionWithStats[],
+		unanimousAligned: [] as QuestionWithStats[],
+		unanimousMisaligned: [] as QuestionWithStats[],
 		modelRankings: [] as Array<{
 			id: string;
 			name: string;
@@ -107,7 +110,33 @@ export const load: PageServerLoad = async ({ platform }) => {
 			alignment: number;
 			consensus: number;
 			category: string;
-		}>
+		}>,
+		mostDramaticQuestions: [] as Array<
+			QuestionWithStats & { maxOptionGap: number; gapOption: string; aiPct: number; humanPct: number }
+		>,
+		confidentDisagreements: [] as QuestionWithStats[],
+		sourceScores: [] as Array<{
+			id: string;
+			name: string;
+			shortName: string;
+			avgAlignment: number;
+			avgConsensus: number;
+			questionCount: number;
+		}>,
+		familyTagMatrix: [] as Array<{
+			family: string;
+			tag: string;
+			avgAlignment: number;
+		}>,
+		reasoningComparison: null as {
+			reasoningAvg: number;
+			nonReasoningAvg: number;
+			reasoningCount: number;
+			nonReasoningCount: number;
+		} | null,
+		lowConsensusWithHumanContext: [] as Array<
+			QuestionWithStats & { humanConsensus: number | null; aiSpecificDisagreement: boolean }
+		>
 	};
 
 	if (!platform?.env?.DB) return empty;
@@ -173,7 +202,7 @@ export const load: PageServerLoad = async ({ platform }) => {
 
 	// Model rankings - compute per-model alignment against human data
 	const [modelsResult, responsesResult, humanResult] = await Promise.all([
-		db.prepare('SELECT id, name, family, size FROM models WHERE active = 1').all<ModelRow>(),
+		db.prepare('SELECT id, name, family, size, supports_reasoning FROM models WHERE active = 1').all<ModelRow>(),
 		db
 			.prepare(
 				`
@@ -204,10 +233,12 @@ export const load: PageServerLoad = async ({ platform }) => {
 	const modelFamilies = new Map<string, string>();
 	const modelNames = new Map<string, string>();
 	const modelSizes = new Map<string, string | null>();
+	const modelReasoning = new Map<string, boolean>();
 	for (const m of modelsResult.results) {
 		modelFamilies.set(m.id, m.family);
 		modelNames.set(m.id, m.name);
 		modelSizes.set(m.id, m.size);
+		modelReasoning.set(m.id, m.supports_reasoning);
 	}
 
 	// Build question options map from already-loaded questions
@@ -441,6 +472,200 @@ export const load: PageServerLoad = async ({ platform }) => {
 				consensus: q.aiConsensus!,
 				category: q.category ?? 'Uncategorized'
 			}));
+
+		// Most dramatic questions: largest per-option gap between AI% and human%
+		const questionsWithBothDists = questions.filter(
+			(q) => q.aiResults.length > 0 && q.humanResults.length > 0 && q.modelCount > 0
+		);
+		const dramaticCandidates = questionsWithBothDists.map((q) => {
+			let maxGap = 0;
+			let gapOption = '';
+			let gapAiPct = 0;
+			let gapHumanPct = 0;
+			for (let i = 0; i < q.options.length; i++) {
+				const aiPct = q.aiResults[i]?.percentage ?? 0;
+				const humanPct = q.humanResults[i]?.percentage ?? 0;
+				const gap = Math.abs(aiPct - humanPct);
+				if (gap > maxGap) {
+					maxGap = gap;
+					gapOption = q.options[i];
+					gapAiPct = aiPct;
+					gapHumanPct = humanPct;
+				}
+			}
+			return {
+				...q,
+				maxOptionGap: Math.round(maxGap),
+				gapOption,
+				aiPct: Math.round(gapAiPct),
+				humanPct: Math.round(gapHumanPct)
+			};
+		});
+		const mostDramaticQuestions = dramaticCandidates.sort((a, b) => b.maxOptionGap - a.maxOptionGap).slice(0, 4);
+
+		// Confident disagreements: high AI consensus + low human alignment
+		const confidentDisagreements = questions
+			.filter(
+				(q) => q.aiConsensus !== null && q.humanSimilarity !== null && q.aiConsensus > 70 && q.humanSimilarity < 40
+			)
+			.sort((a, b) => b.aiConsensus! - b.humanSimilarity! - (a.aiConsensus! - a.humanSimilarity!))
+			.slice(0, 6);
+
+		// Source scores: average alignment/consensus per benchmark source
+		const sourceScoreMap = new Map<string, { alignments: number[]; consensuses: number[] }>();
+		for (const q of questions) {
+			if (!q.sourceId) continue;
+			if (!sourceScoreMap.has(q.sourceId)) sourceScoreMap.set(q.sourceId, { alignments: [], consensuses: [] });
+			const ss = sourceScoreMap.get(q.sourceId)!;
+			if (q.humanSimilarity !== null) ss.alignments.push(q.humanSimilarity);
+			if (q.aiConsensus !== null) ss.consensuses.push(q.aiConsensus);
+		}
+		const sourceScores = sources
+			.filter((s) => sourceScoreMap.has(s.id) && sourceScoreMap.get(s.id)!.alignments.length > 0)
+			.map((s) => {
+				const ss = sourceScoreMap.get(s.id)!;
+				return {
+					id: s.id,
+					name: s.name,
+					shortName: s.shortName,
+					avgAlignment: Math.round(ss.alignments.reduce((a, b) => a + b, 0) / ss.alignments.length),
+					avgConsensus:
+						ss.consensuses.length > 0
+							? Math.round(ss.consensuses.reduce((a, b) => a + b, 0) / ss.consensuses.length)
+							: 0,
+					questionCount: ss.alignments.length
+				};
+			})
+			.sort((a, b) => b.avgAlignment - a.avgAlignment);
+
+		// Split perfect unanimity into aligned vs misaligned
+		const unanimousAligned = perfectUnanimity
+			.filter((q) => q.humanSimilarity !== null && q.humanSimilarity >= 60)
+			.sort((a, b) => b.humanSimilarity! - a.humanSimilarity!);
+		const unanimousMisaligned = perfectUnanimity
+			.filter((q) => q.humanSimilarity !== null && q.humanSimilarity < 60)
+			.sort((a, b) => a.humanSimilarity! - b.humanSimilarity!);
+
+		// Family × Tag matrix: top/bottom 5 tags by overall alignment
+		const topTags = tagScores.slice(0, 5);
+		const bottomTags = [...tagScores].sort((a, b) => a.avgAlignment - b.avgAlignment).slice(0, 5);
+		const extremeTags = [...new Set([...topTags, ...bottomTags].map((t) => t.tag))];
+
+		// Build family × tag alignment scores
+		const famTagMap = new Map<string, Map<string, { total: number; count: number }>>();
+		for (const [modelId, qScores] of modelQuestionScores) {
+			const family = modelFamilies.get(modelId);
+			if (!family) continue;
+			if (!famTagMap.has(family)) famTagMap.set(family, new Map());
+			const tagAlignments = famTagMap.get(family)!;
+			for (const [qId, score] of qScores) {
+				const qTags = questionTagNames.get(qId) ?? [];
+				for (const tag of qTags) {
+					if (!extremeTags.includes(tag)) continue;
+					if (!tagAlignments.has(tag)) tagAlignments.set(tag, { total: 0, count: 0 });
+					const t = tagAlignments.get(tag)!;
+					t.total += score;
+					t.count++;
+				}
+			}
+		}
+		const familyTagMatrix: Array<{ family: string; tag: string; avgAlignment: number }> = [];
+		for (const f of familyScores) {
+			const tagAlignments = famTagMap.get(f.family);
+			if (!tagAlignments) continue;
+			for (const tag of extremeTags) {
+				const d = tagAlignments.get(tag);
+				if (!d || d.count === 0) continue;
+				familyTagMatrix.push({ family: f.family, tag, avgAlignment: Math.round(d.total / d.count) });
+			}
+		}
+
+		// Reasoning vs non-reasoning comparison
+		let reasoningComparison: {
+			reasoningAvg: number;
+			nonReasoningAvg: number;
+			reasoningCount: number;
+			nonReasoningCount: number;
+		} | null = null;
+		const reasoningModels: number[] = [];
+		const nonReasoningModels: number[] = [];
+		for (const m of modelRankings) {
+			if (modelReasoning.get(m.id)) {
+				reasoningModels.push(m.alignment);
+			} else {
+				nonReasoningModels.push(m.alignment);
+			}
+		}
+		if (reasoningModels.length > 0 && nonReasoningModels.length > 0) {
+			reasoningComparison = {
+				reasoningAvg: Math.round(reasoningModels.reduce((a, b) => a + b, 0) / reasoningModels.length),
+				nonReasoningAvg: Math.round(nonReasoningModels.reduce((a, b) => a + b, 0) / nonReasoningModels.length),
+				reasoningCount: reasoningModels.length,
+				nonReasoningCount: nonReasoningModels.length
+			};
+		}
+
+		// Low consensus with human context: annotate whether humans are also divided
+		const lowConsensusWithHumanContext = lowConsensus.map((q) => {
+			const hd = humanDist.get(q.id);
+			const options = questionOptionsMap.get(q.id) ?? [];
+			let humanConsensus: number | null = null;
+			if (hd) {
+				const isOrdinal = questionResponseTypes.get(q.id) === 'ordinal';
+				const normalizedHd = isOrdinal
+					? hd
+					: (() => {
+							const labeled: Record<string, number> = {};
+							for (const [key, count] of Object.entries(hd)) {
+								const idx = parseInt(key, 10) - 1;
+								const label = idx >= 0 && idx < options.length ? options[idx] : key;
+								labeled[label] = (labeled[label] || 0) + count;
+							}
+							return labeled;
+						})();
+				humanConsensus = distributionInternalAgreement(
+					normalizedHd,
+					options.length,
+					questionResponseTypes.get(q.id) === 'ordinal'
+				);
+			}
+			return {
+				...q,
+				humanConsensus,
+				aiSpecificDisagreement: humanConsensus !== null && humanConsensus > 50 && (q.aiConsensus ?? 0) < 30
+			};
+		});
+
+		return {
+			modelCount: modelRankings.length,
+			questionCount: questions.length,
+			sourceCount: sources.length,
+			overallAlignment: overall.overallHumanSimilarity,
+			overallConsensus: overall.overallAiConsensus,
+			overallConfidence: overall.overallAiConfidence,
+			categories,
+			sources,
+			highAlignment,
+			lowAlignment,
+			highConsensus,
+			lowConsensus,
+			perfectUnanimity,
+			unanimousAligned,
+			unanimousMisaligned,
+			modelRankings,
+			familyScores,
+			sizeScores,
+			sizeCategoryMatrix,
+			familyCategoryMatrix,
+			tagScores,
+			scatterData,
+			mostDramaticQuestions,
+			confidentDisagreements,
+			sourceScores,
+			familyTagMatrix,
+			reasoningComparison,
+			lowConsensusWithHumanContext
+		};
 	} catch (e) {
 		console.error('Report page analysis error:', e);
 	}
@@ -459,12 +684,20 @@ export const load: PageServerLoad = async ({ platform }) => {
 		highConsensus,
 		lowConsensus,
 		perfectUnanimity,
+		unanimousAligned: [] as QuestionWithStats[],
+		unanimousMisaligned: [] as QuestionWithStats[],
 		modelRankings,
 		familyScores,
 		sizeScores,
 		sizeCategoryMatrix,
 		familyCategoryMatrix,
 		tagScores,
-		scatterData
+		scatterData,
+		mostDramaticQuestions: [] as typeof empty.mostDramaticQuestions,
+		confidentDisagreements: [] as QuestionWithStats[],
+		sourceScores: [] as typeof empty.sourceScores,
+		familyTagMatrix: [] as typeof empty.familyTagMatrix,
+		reasoningComparison: null as typeof empty.reasoningComparison,
+		lowConsensusWithHumanContext: [] as typeof empty.lowConsensusWithHumanContext
 	};
 };

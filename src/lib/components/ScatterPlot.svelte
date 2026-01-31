@@ -12,14 +12,24 @@
 		category: string;
 	}
 
+	interface HighlightRegion {
+		x1: number;
+		y1: number;
+		x2: number;
+		y2: number;
+		color?: string;
+		label?: string;
+	}
+
 	interface Props {
 		data: DataPoint[];
 		xLabel?: string;
 		yLabel?: string;
 		categories: string[];
+		highlightRegion?: HighlightRegion;
 	}
 
-	let { data, xLabel = 'X', yLabel = 'Y', categories }: Props = $props();
+	let { data, xLabel = 'X', yLabel = 'Y', categories, highlightRegion }: Props = $props();
 
 	const width = 600;
 	const height = 400;
@@ -77,6 +87,27 @@
 			stroke-width="0.5"
 		/>
 	{/each}
+
+	<!-- Highlight region -->
+	{#if highlightRegion}
+		<rect
+			x={scaleX(Math.min(highlightRegion.x1, highlightRegion.x2))}
+			y={scaleY(Math.max(highlightRegion.y1, highlightRegion.y2))}
+			width={Math.abs(scaleX(highlightRegion.x2) - scaleX(highlightRegion.x1))}
+			height={Math.abs(scaleY(highlightRegion.y2) - scaleY(highlightRegion.y1))}
+			fill={highlightRegion.color ?? 'rgba(225, 29, 72, 0.08)'}
+		/>
+		{#if highlightRegion.label}
+			<text
+				x={scaleX((highlightRegion.x1 + highlightRegion.x2) / 2)}
+				y={scaleY(Math.max(highlightRegion.y1, highlightRegion.y2)) + 12}
+				text-anchor="middle"
+				class="fill-rose-400 text-[9px] font-medium"
+			>
+				{highlightRegion.label}
+			</text>
+		{/if}
+	{/if}
 
 	<!-- Quadrant dividers at 50 -->
 	<line
