@@ -3,7 +3,14 @@
 
 import type { PageServerLoad } from './$types';
 import { computeMedian, computeMode } from '$lib/db/types';
+import type { ModelSize } from '$lib/db/types';
 import { getLatestPollFilter } from '$lib/db/queries';
+import {
+	ordinalAgreementScore,
+	nominalAgreementScore,
+	ordinalInternalAgreement,
+	nominalInternalAgreement
+} from '$lib/alignment';
 
 interface Question {
 	id: string;
@@ -16,6 +23,7 @@ interface ModelResponseRow {
 	model_id: string;
 	model_name: string;
 	model_family: string;
+	model_size: ModelSize | null;
 	question_id: string;
 	response_type: string;
 	batch_id: string | null;
@@ -33,7 +41,9 @@ export interface Entity {
 	name: string;
 	type: 'model' | 'human';
 	family: string;
+	size: ModelSize | null;
 	vector: number[];
+	scoreVector?: number[];
 	responseCount: number;
 }
 
@@ -43,6 +53,7 @@ export interface MapData {
 	families: string[];
 	excludedModelCount: number;
 	minCoverageThreshold: number;
+	hasScoreVectors: boolean;
 }
 
 const MIN_COVERAGE_THRESHOLD = 0.8; // Models must have answered 80% of questions with human data
@@ -53,7 +64,8 @@ export const load: PageServerLoad = async ({ platform }) => {
 		questionCount: 0,
 		families: [],
 		excludedModelCount: 0,
-		minCoverageThreshold: MIN_COVERAGE_THRESHOLD
+		minCoverageThreshold: MIN_COVERAGE_THRESHOLD,
+		hasScoreVectors: false
 	};
 
 	if (!platform?.env?.DB) {
@@ -126,6 +138,7 @@ export const load: PageServerLoad = async ({ platform }) => {
 				m.id as model_id,
 				m.name as model_name,
 				m.family as model_family,
+				m.size as model_size,
 				p.question_id,
 				q.response_type,
 				p.batch_id,
@@ -148,6 +161,7 @@ export const load: PageServerLoad = async ({ platform }) => {
 		{
 			name: string;
 			family: string;
+			size: ModelSize | null;
 			byQuestion: Map<string, { answers: string[]; responseType: string }>;
 		}
 	>();
@@ -159,6 +173,7 @@ export const load: PageServerLoad = async ({ platform }) => {
 			rawResponses.set(r.model_id, {
 				name: r.model_name,
 				family: r.model_family,
+				size: r.model_size,
 				byQuestion: new Map()
 			});
 		}
@@ -170,7 +185,10 @@ export const load: PageServerLoad = async ({ platform }) => {
 	}
 
 	// Aggregate responses and filter by coverage
-	const modelResponses = new Map<string, { name: string; family: string; responses: Map<string, string> }>();
+	const modelResponses = new Map<
+		string,
+		{ name: string; family: string; size: ModelSize | null; responses: Map<string, string> }
+	>();
 	let excludedModelCount = 0;
 
 	for (const [modelId, data] of rawResponses) {
@@ -188,6 +206,7 @@ export const load: PageServerLoad = async ({ platform }) => {
 			modelResponses.set(modelId, {
 				name: data.name,
 				family: data.family,
+				size: data.size,
 				responses: aggregatedResponses
 			});
 		} else {
@@ -206,20 +225,97 @@ export const load: PageServerLoad = async ({ platform }) => {
 		name: 'Humans (Overall)',
 		type: 'human',
 		family: 'Human',
+		size: null,
 		vector: humanVector,
 		responseCount: humanQuestionIds.size
 	});
 	families.add('Human');
 
-	// Add model entities
+	// Build aggregate AI distribution per question (for AI consensus scores)
+	const aggregateAiDists = new Map<string, Record<string, number>>();
+	for (const [, data] of rawResponses) {
+		for (const [questionId, { answers }] of data.byQuestion) {
+			if (!aggregateAiDists.has(questionId)) {
+				aggregateAiDists.set(questionId, {});
+			}
+			const dist = aggregateAiDists.get(questionId)!;
+			for (const ans of answers) {
+				dist[ans] = (dist[ans] || 0) + 1;
+			}
+		}
+	}
+
+	// Add model entities with score vectors
+	let hasScoreVectors = false;
 	for (const [modelId, data] of modelResponses) {
 		const vector = buildVector(questionMeta, data.responses);
+
+		// Compute score vector: [hAlign_q1, aiCon_q1, selfCon_q1, hAlign_q2, ...]
+		const modelRaw = rawResponses.get(modelId);
+		let scoreVector: number[] | undefined;
+		if (modelRaw) {
+			scoreVector = [];
+			for (const q of questionMeta) {
+				const qData = modelRaw.byQuestion.get(q.id);
+				const answers = qData?.answers ?? [];
+				const humanDist = humanDistributions.get(q.id);
+
+				// Build model distribution for this question
+				const modelDist: Record<string, number> = {};
+				for (const ans of answers) {
+					modelDist[ans] = (modelDist[ans] || 0) + 1;
+				}
+
+				// Human alignment: model dist vs human dist
+				let humanAlignment = 0;
+				if (humanDist && answers.length > 0) {
+					humanAlignment =
+						(q.responseType === 'ordinal'
+							? ordinalAgreementScore(humanDist, modelDist, q.options)
+							: nominalAgreementScore(humanDist, modelDist)) / 100;
+				}
+
+				// AI consensus: model dist vs aggregate AI dist (excluding self)
+				let aiConsensus = 0;
+				const aggDist = aggregateAiDists.get(q.id);
+				if (aggDist && answers.length > 0) {
+					// Subtract this model's answers from aggregate
+					const otherDist: Record<string, number> = { ...aggDist };
+					for (const ans of answers) {
+						otherDist[ans] = (otherDist[ans] || 0) - 1;
+						if (otherDist[ans] <= 0) delete otherDist[ans];
+					}
+					const otherTotal = Object.values(otherDist).reduce((a, b) => a + b, 0);
+					if (otherTotal > 0) {
+						aiConsensus =
+							(q.responseType === 'ordinal'
+								? ordinalAgreementScore(otherDist, modelDist, q.options)
+								: nominalAgreementScore(otherDist, modelDist)) / 100;
+					}
+				}
+
+				// Self-consistency: internal agreement from raw answers
+				let selfConsistency = 0;
+				if (answers.length > 0) {
+					selfConsistency =
+						(q.responseType === 'ordinal'
+							? ordinalInternalAgreement(answers, q.options.length)
+							: nominalInternalAgreement(answers, q.options.length)) / 100;
+				}
+
+				scoreVector.push(humanAlignment, aiConsensus, selfConsistency);
+			}
+			hasScoreVectors = true;
+		}
+
 		entities.push({
 			id: modelId,
 			name: data.name,
 			type: 'model',
 			family: data.family,
+			size: data.size,
 			vector,
+			scoreVector,
 			responseCount: data.responses.size
 		});
 		families.add(data.family);
@@ -230,7 +326,8 @@ export const load: PageServerLoad = async ({ platform }) => {
 		questionCount: questionMeta.length,
 		families: Array.from(families).sort(),
 		excludedModelCount,
-		minCoverageThreshold: MIN_COVERAGE_THRESHOLD
+		minCoverageThreshold: MIN_COVERAGE_THRESHOLD,
+		hasScoreVectors
 	} as MapData;
 };
 
