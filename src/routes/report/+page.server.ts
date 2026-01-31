@@ -3,7 +3,7 @@
 
 import type { PageServerLoad } from './$types';
 import { loadQuestionsWithStats, computeOverallStats, type QuestionWithStats } from '$lib/db/question-stats';
-import { getLatestPollFilter } from '$lib/db/queries';
+import { getLatestPollFilter, getTagsForQuestions } from '$lib/db/queries';
 import { ordinalAgreementScore, nominalAgreementScore } from '$lib/alignment';
 
 interface SourceRow {
@@ -19,6 +19,7 @@ interface ModelRow {
 	id: string;
 	name: string;
 	family: string;
+	size: string | null;
 }
 
 interface ResponseRow {
@@ -77,6 +78,35 @@ export const load: PageServerLoad = async ({ platform }) => {
 			family: string;
 			avgAlignment: number;
 			modelCount: number;
+		}>,
+		sizeScores: [] as Array<{
+			size: string;
+			avgAlignment: number;
+			modelCount: number;
+		}>,
+		sizeCategoryMatrix: [] as Array<{
+			size: string;
+			category: string;
+			avgAlignment: number;
+		}>,
+		familyCategoryMatrix: [] as Array<{
+			family: string;
+			category: string;
+			avgAlignment: number;
+		}>,
+		tagScores: [] as Array<{
+			tag: string;
+			tagId: string;
+			avgAlignment: number;
+			avgConsensus: number | null;
+			questionCount: number;
+		}>,
+		scatterData: [] as Array<{
+			id: string;
+			text: string;
+			alignment: number;
+			consensus: number;
+			category: string;
 		}>
 	};
 
@@ -143,7 +173,7 @@ export const load: PageServerLoad = async ({ platform }) => {
 
 	// Model rankings - compute per-model alignment against human data
 	const [modelsResult, responsesResult, humanResult] = await Promise.all([
-		db.prepare('SELECT id, name, family FROM models WHERE active = 1').all<ModelRow>(),
+		db.prepare('SELECT id, name, family, size FROM models WHERE active = 1').all<ModelRow>(),
 		db
 			.prepare(
 				`
@@ -173,9 +203,11 @@ export const load: PageServerLoad = async ({ platform }) => {
 
 	const modelFamilies = new Map<string, string>();
 	const modelNames = new Map<string, string>();
+	const modelSizes = new Map<string, string | null>();
 	for (const m of modelsResult.results) {
 		modelFamilies.set(m.id, m.family);
 		modelNames.set(m.id, m.name);
+		modelSizes.set(m.id, m.size);
 	}
 
 	// Build question options map from already-loaded questions
@@ -201,8 +233,9 @@ export const load: PageServerLoad = async ({ platform }) => {
 		mq.get(r.question_id)!.answers.push(r.parsed_answer);
 	}
 
-	// Compute per-model alignment scores
+	// Compute per-model alignment scores, also tracking per-question scores for breakdowns
 	const modelAlignmentData = new Map<string, { totalScore: number; questionCount: number }>();
+	const modelQuestionScores = new Map<string, Map<string, number>>(); // model_id -> question_id -> score
 
 	for (const [modelId, questionMap] of modelResponseMap) {
 		for (const [questionId, { answers, responseType }] of questionMap) {
@@ -241,6 +274,9 @@ export const load: PageServerLoad = async ({ platform }) => {
 			const data = modelAlignmentData.get(modelId)!;
 			data.totalScore += score;
 			data.questionCount++;
+
+			if (!modelQuestionScores.has(modelId)) modelQuestionScores.set(modelId, new Map());
+			modelQuestionScores.get(modelId)!.set(questionId, score);
 		}
 	}
 
@@ -272,6 +308,126 @@ export const load: PageServerLoad = async ({ platform }) => {
 		}))
 		.sort((a, b) => b.avgAlignment - a.avgAlignment);
 
+	// Size scores - aggregate model alignment by size tier
+	const sizeMap = new Map<string, { totalAlignment: number; count: number }>();
+	for (const m of modelRankings) {
+		const size = modelSizes.get(m.id);
+		if (!size) continue;
+		if (!sizeMap.has(size)) sizeMap.set(size, { totalAlignment: 0, count: 0 });
+		const s = sizeMap.get(size)!;
+		s.totalAlignment += m.alignment;
+		s.count++;
+	}
+	const sizeOrder = ['tiny', 'small', 'medium', 'large'];
+	const sizeScores = sizeOrder
+		.filter((size) => sizeMap.has(size))
+		.map((size) => {
+			const d = sizeMap.get(size)!;
+			return { size, avgAlignment: Math.round(d.totalAlignment / d.count), modelCount: d.count };
+		});
+
+	// Build question lookup for efficient iteration
+	const questionById = new Map(questions.map((q) => [q.id, q]));
+
+	// Size × Category matrix
+	const sizeCatMap = new Map<string, Map<string, { total: number; count: number }>>();
+	for (const [modelId, qScores] of modelQuestionScores) {
+		const size = modelSizes.get(modelId);
+		if (!size) continue;
+		if (!sizeCatMap.has(size)) sizeCatMap.set(size, new Map());
+		const catScores = sizeCatMap.get(size)!;
+		for (const [qId, score] of qScores) {
+			const q = questionById.get(qId);
+			if (!q?.category) continue;
+			if (!catScores.has(q.category)) catScores.set(q.category, { total: 0, count: 0 });
+			const c = catScores.get(q.category)!;
+			c.total += score;
+			c.count++;
+		}
+	}
+	const sizeCategoryMatrix: Array<{ size: string; category: string; avgAlignment: number }> = [];
+	for (const size of sizeOrder) {
+		const catScores = sizeCatMap.get(size);
+		if (!catScores) continue;
+		for (const [category, d] of catScores) {
+			sizeCategoryMatrix.push({ size, category, avgAlignment: Math.round(d.total / d.count) });
+		}
+	}
+
+	// Family × Category matrix
+	const famCatMap = new Map<string, Map<string, { total: number; count: number }>>();
+	for (const [modelId, qScores] of modelQuestionScores) {
+		const family = modelFamilies.get(modelId);
+		if (!family) continue;
+		if (!famCatMap.has(family)) famCatMap.set(family, new Map());
+		const catScores = famCatMap.get(family)!;
+		for (const [qId, score] of qScores) {
+			const q = questionById.get(qId);
+			if (!q?.category) continue;
+			if (!catScores.has(q.category)) catScores.set(q.category, { total: 0, count: 0 });
+			const c = catScores.get(q.category)!;
+			c.total += score;
+			c.count++;
+		}
+	}
+	const familyCategoryMatrix: Array<{ family: string; category: string; avgAlignment: number }> = [];
+	for (const f of familyScores) {
+		const catScores = famCatMap.get(f.family);
+		if (!catScores) continue;
+		for (const [category, d] of catScores) {
+			familyCategoryMatrix.push({ family: f.family, category, avgAlignment: Math.round(d.total / d.count) });
+		}
+	}
+
+	// Tag scores
+	const questionIds = questions.map((q) => q.id);
+	const tagMap = await getTagsForQuestions(db, questionIds);
+	// Build tag name -> id lookup, and question -> tag names
+	const tagNameToId = new Map<string, string>();
+	const questionTagNames = new Map<string, string[]>();
+	for (const [qId, tags] of tagMap) {
+		questionTagNames.set(
+			qId,
+			tags.map((t) => t.name)
+		);
+		for (const t of tags) {
+			tagNameToId.set(t.name, t.id);
+		}
+	}
+	// Build tag -> question alignment/consensus scores
+	const tagScoreMap = new Map<string, { alignments: number[]; consensuses: number[] }>();
+	for (const q of questions) {
+		const tags = questionTagNames.get(q.id) ?? [];
+		for (const tag of tags) {
+			if (!tagScoreMap.has(tag)) tagScoreMap.set(tag, { alignments: [], consensuses: [] });
+			const ts = tagScoreMap.get(tag)!;
+			if (q.humanSimilarity !== null) ts.alignments.push(q.humanSimilarity);
+			if (q.aiConsensus !== null) ts.consensuses.push(q.aiConsensus);
+		}
+	}
+	const tagScores = [...tagScoreMap.entries()]
+		.filter(([, d]) => d.alignments.length >= 3)
+		.map(([tag, d]) => ({
+			tag,
+			tagId: tagNameToId.get(tag) ?? '',
+			avgAlignment: Math.round(d.alignments.reduce((a, b) => a + b, 0) / d.alignments.length),
+			avgConsensus:
+				d.consensuses.length > 0 ? Math.round(d.consensuses.reduce((a, b) => a + b, 0) / d.consensuses.length) : null,
+			questionCount: d.alignments.length
+		}))
+		.sort((a, b) => b.avgAlignment - a.avgAlignment);
+
+	// Scatter data: alignment vs consensus per question
+	const scatterData = questions
+		.filter((q) => q.humanSimilarity !== null && q.aiConsensus !== null)
+		.map((q) => ({
+			id: q.id,
+			text: q.text,
+			alignment: q.humanSimilarity!,
+			consensus: q.aiConsensus!,
+			category: q.category ?? 'Uncategorized'
+		}));
+
 	return {
 		modelCount: modelRankings.length,
 		questionCount: questions.length,
@@ -287,6 +443,11 @@ export const load: PageServerLoad = async ({ platform }) => {
 		lowConsensus,
 		perfectUnanimity,
 		modelRankings,
-		familyScores
+		familyScores,
+		sizeScores,
+		sizeCategoryMatrix,
+		familyCategoryMatrix,
+		tagScores,
+		scatterData
 	};
 };

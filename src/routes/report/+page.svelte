@@ -5,6 +5,8 @@
 	import type { PageData } from './$types';
 	import QuestionCard from '$lib/components/QuestionCard.svelte';
 	import BarChart from '$lib/components/BarChart.svelte';
+	import HeatmapChart from '$lib/components/HeatmapChart.svelte';
+	import ScatterPlot from '$lib/components/ScatterPlot.svelte';
 	import Footer from '$lib/components/Footer.svelte';
 
 	interface Category {
@@ -29,11 +31,45 @@
 		questionsAnswered: number;
 	}
 
+	interface SizeScore {
+		size: string;
+		avgAlignment: number;
+		modelCount: number;
+	}
+
+	interface MatrixEntry {
+		size?: string;
+		family?: string;
+		category: string;
+		avgAlignment: number;
+	}
+
+	interface TagScore {
+		tag: string;
+		tagId: string;
+		avgAlignment: number;
+		avgConsensus: number | null;
+		questionCount: number;
+	}
+
+	interface ScatterPoint {
+		id: string;
+		text: string;
+		alignment: number;
+		consensus: number;
+		category: string;
+	}
+
 	let { data } = $props<{ data: PageData }>();
 
 	const categories = $derived(data.categories as Category[]);
 	const familyScores = $derived(data.familyScores as FamilyScore[]);
 	const modelRankings = $derived(data.modelRankings as ModelRanking[]);
+	const sizeScores = $derived((data.sizeScores ?? []) as SizeScore[]);
+	const sizeCategoryMatrix = $derived((data.sizeCategoryMatrix ?? []) as MatrixEntry[]);
+	const familyCategoryMatrix = $derived((data.familyCategoryMatrix ?? []) as MatrixEntry[]);
+	const tagScores = $derived((data.tagScores ?? []) as TagScore[]);
+	const scatterData = $derived((data.scatterData ?? []) as ScatterPoint[]);
 
 	const categoryItems = $derived(
 		categories
@@ -73,6 +109,58 @@
 
 	const bestCategory = $derived(categories[0]);
 	const worstCategory = $derived(categories[categories.length - 1]);
+
+	// Scatter plot data
+	const scatterPoints = $derived(
+		scatterData.map((d) => ({
+			id: d.id,
+			text: d.text,
+			x: d.alignment,
+			y: d.consensus,
+			category: d.category
+		}))
+	);
+	const scatterCategories = $derived([...new Set(scatterData.map((d) => d.category))].sort());
+
+	// Size × Category heatmap
+	const sizeCatValues = $derived(() => {
+		const m = new Map<string, number>();
+		for (const e of sizeCategoryMatrix) {
+			if (e.size) m.set(`${e.size}|${e.category}`, e.avgAlignment);
+		}
+		return m;
+	});
+	const sizeCatRows = $derived(
+		['tiny', 'small', 'medium', 'large'].filter((s) => sizeScores.some((ss) => ss.size === s))
+	);
+	const sizeCatColumns = $derived(categories.map((c) => c.name));
+
+	// Family × Category heatmap
+	const famCatValues = $derived(() => {
+		const m = new Map<string, number>();
+		for (const e of familyCategoryMatrix) {
+			if (e.family) m.set(`${e.family}|${e.category}`, e.avgAlignment);
+		}
+		return m;
+	});
+	const famCatRows = $derived(familyScores.map((f) => f.family));
+
+	// Tag bar chart
+	const tagItems = $derived(
+		tagScores.map((t) => ({
+			label: t.tag,
+			value: t.avgAlignment,
+			href: `/questions?tag=${t.tagId}`
+		}))
+	);
+
+	// Size bar chart
+	const sizeItems = $derived(
+		sizeScores.map((s) => ({
+			label: `${s.size} (${s.modelCount})`,
+			value: s.avgAlignment
+		}))
+	);
 </script>
 
 <svelte:head>
@@ -168,6 +256,33 @@
 						</p>
 					</div>
 				{/if}
+			</section>
+		{/if}
+
+		<!-- Section: The Four Quadrants -->
+		{#if scatterPoints.length > 0}
+			<section class="mb-16">
+				<div class="max-w-3xl mx-auto px-6 mb-6">
+					<h2 class="text-2xl font-bold text-slate-900 mb-4">The Four Quadrants</h2>
+					<p class="text-slate-600 leading-relaxed">
+						Alignment and consensus are independent dimensions (correlation: ~0.02). Some questions see AI models
+						agreeing with each other <em>and</em> with humans. Others show AI unanimity that diverges from human opinion—or
+						human-like averages that mask deep disagreement between models.
+					</p>
+				</div>
+				<div class="max-w-4xl mx-auto px-6">
+					<div class="bg-white rounded-xl border border-slate-200 p-6 flex flex-col items-center">
+						<ScatterPlot data={scatterPoints} xLabel="Alignment" yLabel="Consensus" categories={scatterCategories} />
+					</div>
+				</div>
+				<div class="max-w-3xl mx-auto px-6 mt-6">
+					<p class="text-slate-600 leading-relaxed text-sm">
+						The upper-right quadrant (high alignment, high consensus) is safe territory—social trust questions where AI
+						and humans broadly agree. The lower-left (low alignment, low consensus) is mostly academic philosophy where
+						nobody agrees. Most interesting is the upper-left: questions where AI models confidently converge on answers
+						that diverge from human opinion.
+					</p>
+				</div>
 			</section>
 		{/if}
 
@@ -283,6 +398,39 @@
 			</section>
 		{/if}
 
+		<!-- Section: Does Size Matter? -->
+		{#if sizeScores.length > 1}
+			<section class="mb-16">
+				<div class="max-w-3xl mx-auto px-6 mb-6">
+					<h2 class="text-2xl font-bold text-slate-900 mb-4">Does Size Matter?</h2>
+					<p class="text-slate-600 leading-relaxed">
+						A common assumption is that bigger models are more human-aligned. Our data tells a different story. Across
+						{sizeScores.reduce((sum, s) => sum + s.modelCount, 0)} models in {sizeScores.length} size tiers, alignment scores
+						are remarkably flat.
+					</p>
+				</div>
+				<div class="max-w-4xl mx-auto px-6 mb-8">
+					<div class="bg-white rounded-xl border border-slate-200 p-6">
+						<BarChart items={sizeItems} labelWidth="w-28 sm:w-36" />
+					</div>
+				</div>
+				{#if sizeCatColumns.length > 0 && sizeCatRows.length > 0}
+					<div class="max-w-3xl mx-auto px-6 mb-6">
+						<p class="text-slate-600 leading-relaxed">
+							Breaking it down by topic reveals more nuance. Smaller models actually score slightly higher on political
+							and ethical questions, while size differences are minimal on social trust topics.
+						</p>
+					</div>
+					<div class="max-w-4xl mx-auto px-6">
+						<div class="bg-white rounded-xl border border-slate-200 p-6">
+							<h3 class="text-sm font-semibold text-slate-500 mb-3">Alignment by Size and Topic</h3>
+							<HeatmapChart rows={sizeCatRows} columns={sizeCatColumns} values={sizeCatValues()} rowLabel="Size" />
+						</div>
+					</div>
+				{/if}
+			</section>
+		{/if}
+
 		<!-- Section 6: Model Rankings -->
 		{#if data.familyScores.length > 0 || data.modelRankings.length > 0}
 			<section class="mb-16">
@@ -330,6 +478,45 @@
 						>
 						with detailed per-question breakdowns.
 					</p>
+				</div>
+			</section>
+		{/if}
+
+		<!-- Section: Topic Specialists -->
+		{#if famCatRows.length > 1 && sizeCatColumns.length > 0}
+			<section class="mb-16">
+				<div class="max-w-3xl mx-auto px-6 mb-6">
+					<h2 class="text-2xl font-bold text-slate-900 mb-4">Topic Specialists</h2>
+					<p class="text-slate-600 leading-relaxed">
+						Each model family has a distinct personality—topics where it excels or struggles relative to the pack. The
+						heatmap below reveals these specializations. Every family scores highest on Social & Trust and lowest on
+						Metaphysics & Religion, but the magnitude of these differences varies considerably.
+					</p>
+				</div>
+				<div class="max-w-5xl mx-auto px-6">
+					<div class="bg-white rounded-xl border border-slate-200 p-6">
+						<h3 class="text-sm font-semibold text-slate-500 mb-3">Alignment by Family and Topic</h3>
+						<HeatmapChart rows={famCatRows} columns={sizeCatColumns} values={famCatValues()} rowLabel="Family" />
+					</div>
+				</div>
+			</section>
+		{/if}
+
+		<!-- Section: Through the Lens of Tags -->
+		{#if tagItems.length > 0}
+			<section class="mb-16">
+				<div class="max-w-3xl mx-auto px-6 mb-6">
+					<h2 class="text-2xl font-bold text-slate-900 mb-4">Through the Lens of Tags</h2>
+					<p class="text-slate-600 leading-relaxed">
+						Categories give us a broad view, but tags cut across topic boundaries. Questions about social tolerance show
+						the highest AI-human agreement regardless of category, while questions touching supernatural beliefs and
+						economic views show the widest gaps.
+					</p>
+				</div>
+				<div class="max-w-4xl mx-auto px-6">
+					<div class="bg-white rounded-xl border border-slate-200 p-6">
+						<BarChart items={tagItems} labelWidth="w-36 sm:w-52" />
+					</div>
 				</div>
 			</section>
 		{/if}
