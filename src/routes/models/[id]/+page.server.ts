@@ -548,7 +548,8 @@ export const actions: Actions = {
 		const supports_reasoning = formData.get('supports_reasoning') === 'true';
 		const description = (formData.get('description') as string)?.trim() || null;
 		const sizeRaw = (formData.get('size') as string)?.trim() || null;
-		const size = sizeRaw === 'small' || sizeRaw === 'medium' || sizeRaw === 'large' ? sizeRaw : null;
+		const size =
+			sizeRaw === 'tiny' || sizeRaw === 'small' || sizeRaw === 'medium' || sizeRaw === 'large' ? sizeRaw : null;
 
 		if (!name || !family || !openrouter_id) {
 			return fail(400, { error: 'Name, family, and OpenRouter ID are required' });

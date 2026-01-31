@@ -60,7 +60,7 @@
 	const padding = 60;
 
 	function getRadius(size: string | null, hovered: boolean): number {
-		const base = size === 'small' ? 5 : size === 'large' ? 11 : 8;
+		const base = size === 'tiny' ? 3 : size === 'small' ? 5 : size === 'large' ? 11 : 8;
 		return hovered ? base + 2 : base;
 	}
 

@@ -1357,9 +1357,10 @@
 						class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
 					>
 						<option value="">Unknown</option>
-						<option value="small">Small (&lt;70B)</option>
-						<option value="medium">Medium (70–500B)</option>
-						<option value="large">Large (500B+)</option>
+						<option value="tiny">Tiny (≤4B)</option>
+						<option value="small">Small (4–40B)</option>
+						<option value="medium">Medium (40–150B)</option>
+						<option value="large">Large (&gt;150B)</option>
 					</select>
 				</div>
 

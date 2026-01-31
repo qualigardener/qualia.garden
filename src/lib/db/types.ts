@@ -4,7 +4,7 @@
 export type ResponseType = 'ordinal' | 'nominal';
 export type PollStatus = 'pending' | 'complete' | 'failed';
 export type QuestionStatus = 'draft' | 'published' | 'archived';
-export type ModelSize = 'small' | 'medium' | 'large';
+export type ModelSize = 'tiny' | 'small' | 'medium' | 'large';
 
 export interface Model {
 	id: string;
