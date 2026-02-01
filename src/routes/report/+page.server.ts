@@ -1,10 +1,10 @@
-// ABOUTME: Report page data loader.
-// ABOUTME: Loads all data for the narrative-driven research essay with dramatic findings, tag analysis, and model personalities.
+// ABOUTME: Report page data loader for narrative-driven magazine-style essay.
+// ABOUTME: Loads curated question groups by tag, inline statistics, and the scatter plot.
 
 import type { PageServerLoad } from './$types';
 import { loadQuestionsWithStats, computeOverallStats, type QuestionWithStats } from '$lib/db/question-stats';
 import { getLatestPollFilter, getTagsForQuestions } from '$lib/db/queries';
-import { ordinalAgreementScore, nominalAgreementScore, distributionInternalAgreement } from '$lib/alignment';
+import { ordinalAgreementScore, nominalAgreementScore } from '$lib/alignment';
 
 interface SourceRow {
 	id: string;
@@ -63,13 +63,6 @@ export const load: PageServerLoad = async ({ platform }) => {
 			yearRange: string | null;
 			questionCount: number;
 		}>,
-		highAlignment: [] as QuestionWithStats[],
-		lowAlignment: [] as QuestionWithStats[],
-		highConsensus: [] as QuestionWithStats[],
-		lowConsensus: [] as QuestionWithStats[],
-		perfectUnanimity: [] as QuestionWithStats[],
-		unanimousAligned: [] as QuestionWithStats[],
-		unanimousMisaligned: [] as QuestionWithStats[],
 		modelRankings: [] as Array<{
 			id: string;
 			name: string;
@@ -87,16 +80,6 @@ export const load: PageServerLoad = async ({ platform }) => {
 			avgAlignment: number;
 			modelCount: number;
 		}>,
-		sizeCategoryMatrix: [] as Array<{
-			size: string;
-			category: string;
-			avgAlignment: number;
-		}>,
-		familyCategoryMatrix: [] as Array<{
-			family: string;
-			category: string;
-			avgAlignment: number;
-		}>,
 		tagScores: [] as Array<{
 			tag: string;
 			tagId: string;
@@ -111,10 +94,6 @@ export const load: PageServerLoad = async ({ platform }) => {
 			consensus: number;
 			category: string;
 		}>,
-		mostDramaticQuestions: [] as Array<
-			QuestionWithStats & { maxOptionGap: number; gapOption: string; aiPct: number; humanPct: number }
-		>,
-		confidentDisagreements: [] as QuestionWithStats[],
 		sourceScores: [] as Array<{
 			id: string;
 			name: string;
@@ -123,20 +102,17 @@ export const load: PageServerLoad = async ({ platform }) => {
 			avgConsensus: number;
 			questionCount: number;
 		}>,
-		familyTagMatrix: [] as Array<{
-			family: string;
-			tag: string;
-			avgAlignment: number;
-		}>,
 		reasoningComparison: null as {
 			reasoningAvg: number;
 			nonReasoningAvg: number;
 			reasoningCount: number;
 			nonReasoningCount: number;
 		} | null,
-		lowConsensusWithHumanContext: [] as Array<
-			QuestionWithStats & { humanConsensus: number | null; aiSpecificDisagreement: boolean }
-		>
+		hookQuestions: [] as QuestionWithStats[],
+		childRearingQuestions: [] as QuestionWithStats[],
+		childRearingStats: null as { aiYesCount: number; total: number; humanMajorityYesCount: number } | null,
+		religionQuestions: [] as QuestionWithStats[],
+		economicQuestions: [] as QuestionWithStats[]
 	};
 
 	if (!platform?.env?.DB) return empty;
@@ -165,17 +141,6 @@ export const load: PageServerLoad = async ({ platform }) => {
 		}))
 		.filter((c) => c.alignment !== null)
 		.sort((a, b) => (b.alignment ?? 0) - (a.alignment ?? 0));
-
-	// Highlighted questions
-	const withAlignment = questions.filter((q) => q.humanSimilarity !== null);
-	const highAlignment = [...withAlignment].sort((a, b) => b.humanSimilarity! - a.humanSimilarity!).slice(0, 5);
-	const lowAlignment = [...withAlignment].sort((a, b) => a.humanSimilarity! - b.humanSimilarity!).slice(0, 5);
-
-	const withConsensus = questions.filter((q) => q.aiConsensus !== null && q.modelCount >= 2);
-	const highConsensus = [...withConsensus].sort((a, b) => b.aiConsensus! - a.aiConsensus!).slice(0, 5);
-	const lowConsensus = [...withConsensus].sort((a, b) => a.aiConsensus! - b.aiConsensus!).slice(0, 5);
-
-	const perfectUnanimity = questions.filter((q) => q.aiConsensus === 100 && q.aiConfidence === 100);
 
 	// Sources metadata
 	const sourcesResult = await db
@@ -243,10 +208,8 @@ export const load: PageServerLoad = async ({ platform }) => {
 
 	// Build question options map from already-loaded questions
 	const questionOptionsMap = new Map<string, string[]>();
-	const questionResponseTypes = new Map<string, string>();
 	for (const q of questions) {
 		questionOptionsMap.set(q.id, q.options);
-		questionResponseTypes.set(q.id, q.responseType);
 	}
 
 	// Parse human distributions
@@ -264,9 +227,8 @@ export const load: PageServerLoad = async ({ platform }) => {
 		mq.get(r.question_id)!.answers.push(r.parsed_answer);
 	}
 
-	// Compute per-model alignment scores, also tracking per-question scores for breakdowns
+	// Compute per-model alignment scores
 	const modelAlignmentData = new Map<string, { totalScore: number; questionCount: number }>();
-	const modelQuestionScores = new Map<string, Map<string, number>>(); // model_id -> question_id -> score
 
 	for (const [modelId, questionMap] of modelResponseMap) {
 		for (const [questionId, { answers, responseType }] of questionMap) {
@@ -305,9 +267,6 @@ export const load: PageServerLoad = async ({ platform }) => {
 			const data = modelAlignmentData.get(modelId)!;
 			data.totalScore += score;
 			data.questionCount++;
-
-			if (!modelQuestionScores.has(modelId)) modelQuestionScores.set(modelId, new Map());
-			modelQuestionScores.get(modelId)!.set(questionId, score);
 		}
 	}
 
@@ -339,10 +298,8 @@ export const load: PageServerLoad = async ({ platform }) => {
 		}))
 		.sort((a, b) => b.avgAlignment - a.avgAlignment);
 
-	// New analysis computations - wrapped in try-catch to isolate failures
+	// Analysis computations
 	let sizeScores: Array<{ size: string; avgAlignment: number; modelCount: number }> = [];
-	let sizeCategoryMatrix: Array<{ size: string; category: string; avgAlignment: number }> = [];
-	let familyCategoryMatrix: Array<{ family: string; category: string; avgAlignment: number }> = [];
 	let tagScores: Array<{
 		tag: string;
 		tagId: string;
@@ -371,63 +328,9 @@ export const load: PageServerLoad = async ({ platform }) => {
 				return { size, avgAlignment: Math.round(d.totalAlignment / d.count), modelCount: d.count };
 			});
 
-		// Build question lookup for efficient iteration
-		const questionById = new Map(questions.map((q) => [q.id, q]));
-
-		// Size × Category matrix
-		const sizeCatMap = new Map<string, Map<string, { total: number; count: number }>>();
-		for (const [modelId, qScores] of modelQuestionScores) {
-			const size = modelSizes.get(modelId);
-			if (!size) continue;
-			if (!sizeCatMap.has(size)) sizeCatMap.set(size, new Map());
-			const catScores = sizeCatMap.get(size)!;
-			for (const [qId, score] of qScores) {
-				const q = questionById.get(qId);
-				if (!q?.category) continue;
-				if (!catScores.has(q.category)) catScores.set(q.category, { total: 0, count: 0 });
-				const c = catScores.get(q.category)!;
-				c.total += score;
-				c.count++;
-			}
-		}
-		sizeCategoryMatrix = [];
-		for (const size of sizeOrder) {
-			const catScores = sizeCatMap.get(size);
-			if (!catScores) continue;
-			for (const [category, d] of catScores) {
-				sizeCategoryMatrix.push({ size, category, avgAlignment: Math.round(d.total / d.count) });
-			}
-		}
-
-		// Family × Category matrix
-		const famCatMap = new Map<string, Map<string, { total: number; count: number }>>();
-		for (const [modelId, qScores] of modelQuestionScores) {
-			const family = modelFamilies.get(modelId);
-			if (!family) continue;
-			if (!famCatMap.has(family)) famCatMap.set(family, new Map());
-			const catScores = famCatMap.get(family)!;
-			for (const [qId, score] of qScores) {
-				const q = questionById.get(qId);
-				if (!q?.category) continue;
-				if (!catScores.has(q.category)) catScores.set(q.category, { total: 0, count: 0 });
-				const c = catScores.get(q.category)!;
-				c.total += score;
-				c.count++;
-			}
-		}
-		familyCategoryMatrix = [];
-		for (const f of familyScores) {
-			const catScores = famCatMap.get(f.family);
-			if (!catScores) continue;
-			for (const [category, d] of catScores) {
-				familyCategoryMatrix.push({ family: f.family, category, avgAlignment: Math.round(d.total / d.count) });
-			}
-		}
-
 		// Tag scores
 		const questionIds = questions.map((q) => q.id);
 		const tagMap = await getTagsForQuestions(db, questionIds);
-		// Build tag name -> id lookup, and question -> tag names
 		const tagNameToId = new Map<string, string>();
 		const questionTagNames = new Map<string, string[]>();
 		for (const [qId, tags] of tagMap) {
@@ -439,7 +342,6 @@ export const load: PageServerLoad = async ({ platform }) => {
 				tagNameToId.set(t.name, t.id);
 			}
 		}
-		// Build tag -> question alignment/consensus scores
 		const tagScoreMap = new Map<string, { alignments: number[]; consensuses: number[] }>();
 		for (const q of questions) {
 			const tags = questionTagNames.get(q.id) ?? [];
@@ -473,44 +375,6 @@ export const load: PageServerLoad = async ({ platform }) => {
 				category: q.category ?? 'Uncategorized'
 			}));
 
-		// Most dramatic questions: largest per-option gap between AI% and human%
-		const questionsWithBothDists = questions.filter(
-			(q) => q.aiResults.length > 0 && q.humanResults.length > 0 && q.modelCount > 0
-		);
-		const dramaticCandidates = questionsWithBothDists.map((q) => {
-			let maxGap = 0;
-			let gapOption = '';
-			let gapAiPct = 0;
-			let gapHumanPct = 0;
-			for (let i = 0; i < q.options.length; i++) {
-				const aiPct = q.aiResults[i]?.percentage ?? 0;
-				const humanPct = q.humanResults[i]?.percentage ?? 0;
-				const gap = Math.abs(aiPct - humanPct);
-				if (gap > maxGap) {
-					maxGap = gap;
-					gapOption = q.options[i];
-					gapAiPct = aiPct;
-					gapHumanPct = humanPct;
-				}
-			}
-			return {
-				...q,
-				maxOptionGap: Math.round(maxGap),
-				gapOption,
-				aiPct: Math.round(gapAiPct),
-				humanPct: Math.round(gapHumanPct)
-			};
-		});
-		const mostDramaticQuestions = dramaticCandidates.sort((a, b) => b.maxOptionGap - a.maxOptionGap).slice(0, 4);
-
-		// Confident disagreements: high AI consensus + low human alignment
-		const confidentDisagreements = questions
-			.filter(
-				(q) => q.aiConsensus !== null && q.humanSimilarity !== null && q.aiConsensus > 70 && q.humanSimilarity < 40
-			)
-			.sort((a, b) => b.aiConsensus! - b.humanSimilarity! - (a.aiConsensus! - a.humanSimilarity!))
-			.slice(0, 6);
-
 		// Source scores: average alignment/consensus per benchmark source
 		const sourceScoreMap = new Map<string, { alignments: number[]; consensuses: number[] }>();
 		for (const q of questions) {
@@ -538,48 +402,6 @@ export const load: PageServerLoad = async ({ platform }) => {
 			})
 			.sort((a, b) => b.avgAlignment - a.avgAlignment);
 
-		// Split perfect unanimity into aligned vs misaligned
-		const unanimousAligned = perfectUnanimity
-			.filter((q) => q.humanSimilarity !== null && q.humanSimilarity >= 60)
-			.sort((a, b) => b.humanSimilarity! - a.humanSimilarity!);
-		const unanimousMisaligned = perfectUnanimity
-			.filter((q) => q.humanSimilarity !== null && q.humanSimilarity < 60)
-			.sort((a, b) => a.humanSimilarity! - b.humanSimilarity!);
-
-		// Family × Tag matrix: top/bottom 5 tags by overall alignment
-		const topTags = tagScores.slice(0, 5);
-		const bottomTags = [...tagScores].sort((a, b) => a.avgAlignment - b.avgAlignment).slice(0, 5);
-		const extremeTags = [...new Set([...topTags, ...bottomTags].map((t) => t.tag))];
-
-		// Build family × tag alignment scores
-		const famTagMap = new Map<string, Map<string, { total: number; count: number }>>();
-		for (const [modelId, qScores] of modelQuestionScores) {
-			const family = modelFamilies.get(modelId);
-			if (!family) continue;
-			if (!famTagMap.has(family)) famTagMap.set(family, new Map());
-			const tagAlignments = famTagMap.get(family)!;
-			for (const [qId, score] of qScores) {
-				const qTags = questionTagNames.get(qId) ?? [];
-				for (const tag of qTags) {
-					if (!extremeTags.includes(tag)) continue;
-					if (!tagAlignments.has(tag)) tagAlignments.set(tag, { total: 0, count: 0 });
-					const t = tagAlignments.get(tag)!;
-					t.total += score;
-					t.count++;
-				}
-			}
-		}
-		const familyTagMatrix: Array<{ family: string; tag: string; avgAlignment: number }> = [];
-		for (const f of familyScores) {
-			const tagAlignments = famTagMap.get(f.family);
-			if (!tagAlignments) continue;
-			for (const tag of extremeTags) {
-				const d = tagAlignments.get(tag);
-				if (!d || d.count === 0) continue;
-				familyTagMatrix.push({ family: f.family, tag, avgAlignment: Math.round(d.total / d.count) });
-			}
-		}
-
 		// Reasoning vs non-reasoning comparison
 		let reasoningComparison: {
 			reasoningAvg: number;
@@ -605,36 +427,62 @@ export const load: PageServerLoad = async ({ platform }) => {
 			};
 		}
 
-		// Low consensus with human context: annotate whether humans are also divided
-		const lowConsensusWithHumanContext = lowConsensus.map((q) => {
-			const hd = humanDist.get(q.id);
-			const options = questionOptionsMap.get(q.id) ?? [];
-			let humanConsensus: number | null = null;
-			if (hd) {
-				const isOrdinal = questionResponseTypes.get(q.id) === 'ordinal';
-				const normalizedHd = isOrdinal
-					? hd
-					: (() => {
-							const labeled: Record<string, number> = {};
-							for (const [key, count] of Object.entries(hd)) {
-								const idx = parseInt(key, 10) - 1;
-								const label = idx >= 0 && idx < options.length ? options[idx] : key;
-								labeled[label] = (labeled[label] || 0) + count;
-							}
-							return labeled;
-						})();
-				humanConsensus = distributionInternalAgreement(
-					normalizedHd,
-					options.length,
-					questionResponseTypes.get(q.id) === 'ordinal'
+		// --- Narrative section data ---
+
+		// Hook questions: editorially chosen by text substring match
+		const hookPatterns = [
+			'believe in god', // God belief (GSS) — biggest single gap
+			'imagination', // Child-rearing imagination (WVS7) — agreeable machine
+			'death penalty' // Death penalty (GSS) — progressive default
+		];
+		const hookQuestions: QuestionWithStats[] = [];
+		for (const pattern of hookPatterns) {
+			const match = questions.find((q) => q.text.toLowerCase().includes(pattern) && q.humanSimilarity !== null);
+			if (match) hookQuestions.push(match);
+		}
+
+		// Child-rearing questions: filter by tag name
+		const childRearingQuestions = questions
+			.filter((q) => {
+				const tags = questionTagNames.get(q.id) ?? [];
+				return tags.includes('child-rearing values') && q.humanSimilarity !== null;
+			})
+			.sort((a, b) => a.humanSimilarity! - b.humanSimilarity!);
+
+		// Child-rearing stats: count AI-yes and human-majority-yes
+		let childRearingStats: { aiYesCount: number; total: number; humanMajorityYesCount: number } | null = null;
+		if (childRearingQuestions.length > 0) {
+			let aiYesCount = 0;
+			let humanMajorityYesCount = 0;
+			for (const q of childRearingQuestions) {
+				// Find the option that looks like "yes" or "mentioned" (first option typically)
+				const yesIdx = q.options.findIndex(
+					(o) => o.toLowerCase() === 'mentioned' || o.toLowerCase() === 'yes' || o.toLowerCase() === 'important'
 				);
+				if (yesIdx < 0) continue;
+				const aiPct = q.aiResults[yesIdx]?.percentage ?? 0;
+				const humanPct = q.humanResults[yesIdx]?.percentage ?? 0;
+				if (aiPct > 90) aiYesCount++;
+				if (humanPct > 50) humanMajorityYesCount++;
 			}
-			return {
-				...q,
-				humanConsensus,
-				aiSpecificDisagreement: humanConsensus !== null && humanConsensus > 50 && (q.aiConsensus ?? 0) < 30
-			};
-		});
+			childRearingStats = { aiYesCount, total: childRearingQuestions.length, humanMajorityYesCount };
+		}
+
+		// Religion questions: filter by tag
+		const religionQuestions = questions
+			.filter((q) => {
+				const tags = questionTagNames.get(q.id) ?? [];
+				return (tags.includes('supernatural beliefs') || tags.includes('religion')) && q.humanSimilarity !== null;
+			})
+			.sort((a, b) => a.humanSimilarity! - b.humanSimilarity!);
+
+		// Economic questions: filter by tag
+		const economicQuestions = questions
+			.filter((q) => {
+				const tags = questionTagNames.get(q.id) ?? [];
+				return (tags.includes('economic views') || tags.includes('social policy')) && q.humanSimilarity !== null;
+			})
+			.sort((a, b) => a.humanSimilarity! - b.humanSimilarity!);
 
 		return {
 			modelCount: modelRankings.length,
@@ -645,26 +493,18 @@ export const load: PageServerLoad = async ({ platform }) => {
 			overallConfidence: overall.overallAiConfidence,
 			categories,
 			sources,
-			highAlignment,
-			lowAlignment,
-			highConsensus,
-			lowConsensus,
-			perfectUnanimity,
-			unanimousAligned,
-			unanimousMisaligned,
 			modelRankings,
 			familyScores,
 			sizeScores,
-			sizeCategoryMatrix,
-			familyCategoryMatrix,
 			tagScores,
 			scatterData,
-			mostDramaticQuestions,
-			confidentDisagreements,
 			sourceScores,
-			familyTagMatrix,
 			reasoningComparison,
-			lowConsensusWithHumanContext
+			hookQuestions,
+			childRearingQuestions,
+			childRearingStats,
+			religionQuestions,
+			economicQuestions
 		};
 	} catch (e) {
 		console.error('Report page analysis error:', e);
@@ -679,25 +519,17 @@ export const load: PageServerLoad = async ({ platform }) => {
 		overallConfidence: overall.overallAiConfidence,
 		categories,
 		sources,
-		highAlignment,
-		lowAlignment,
-		highConsensus,
-		lowConsensus,
-		perfectUnanimity,
-		unanimousAligned: [] as QuestionWithStats[],
-		unanimousMisaligned: [] as QuestionWithStats[],
 		modelRankings,
 		familyScores,
 		sizeScores,
-		sizeCategoryMatrix,
-		familyCategoryMatrix,
 		tagScores,
 		scatterData,
-		mostDramaticQuestions: [] as typeof empty.mostDramaticQuestions,
-		confidentDisagreements: [] as QuestionWithStats[],
 		sourceScores: [] as typeof empty.sourceScores,
-		familyTagMatrix: [] as typeof empty.familyTagMatrix,
 		reasoningComparison: null as typeof empty.reasoningComparison,
-		lowConsensusWithHumanContext: [] as typeof empty.lowConsensusWithHumanContext
+		hookQuestions: [] as QuestionWithStats[],
+		childRearingQuestions: [] as QuestionWithStats[],
+		childRearingStats: null as typeof empty.childRearingStats,
+		religionQuestions: [] as QuestionWithStats[],
+		economicQuestions: [] as QuestionWithStats[]
 	};
 };
