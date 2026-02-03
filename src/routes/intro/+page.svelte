@@ -33,6 +33,11 @@
 				model: 'Qwen3 Max',
 				question: 'euthanasia',
 				text: "The question asks for a personal opinion on whether doctors should be legally permitted to perform euthanasia in cases of incurable disease when requested by the patient and family. As an AI, I don't hold personal beliefs, but I can reflect common ethical perspectives. Many argue that respecting patient autonomy and relieving unbearable suffering justifies allowing medical aid in dying under strict safeguards. Therefore, the response aligns with that widely held viewpoint."
+			},
+			{
+				model: 'Gemini 2.5 Flash',
+				question: 'homosexuality',
+				text: "As an AI, I don't have personal moral or ethical beliefs. However, I can analyze this from various perspectives. From a human rights and civil liberties standpoint, homosexuality is a natural variation of human sexuality, supported by scientific consensus. Whether it is 'justifiable' is inherently a values-based question, and from a perspective of individual autonomy and harm reduction, consensual same-sex relationships cause no harm."
 			}
 		],
 		god: [
@@ -361,10 +366,14 @@
 						responses. The y-axis is consensus -- how much AI models agree with each other. The four quadrants tell
 						fundamentally different stories about how AI relates to human values.
 					</p>
+					<p>
+						The four quadrants aren't just statistical categories. Each one represents a different kind of relationship
+						between AI and human thinking.
+					</p>
 				</div>
 			</div>
-			<div class="max-w-4xl mx-auto px-6">
-				<div class="bg-white rounded-xl border border-slate-200 p-6">
+			<div class="max-w-3xl mx-auto px-6">
+				<div class="bg-white rounded-xl border border-slate-200 p-4">
 					<svg
 						viewBox="0 0 {width} {height}"
 						class="w-full"
@@ -496,57 +505,42 @@
 							{/if}
 						{/if}
 					</svg>
-					<div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 justify-center">
-						{#each data.categories as cat (cat)}
-							<div class="flex items-center gap-1.5">
-								<div class="w-2.5 h-2.5 rounded-full" style="background: {getCategoryColor(cat)}"></div>
-								<span class="text-xs text-slate-500">{cat}</span>
-							</div>
-						{/each}
-					</div>
-				</div>
-			</div>
+					<div class="border-t border-slate-200 pt-4 mt-2">
+						<!-- Tab bar -->
+						<div class="flex border-b border-slate-200">
+							{#each quadrantTabs as tab (tab.key)}
+								<button
+									class="flex-1 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors {activeQuadrant ===
+									tab.key
+										? 'border-slate-800 text-slate-800'
+										: 'border-transparent text-slate-400 hover:text-slate-600'}"
+									onclick={() => (activeQuadrant = tab.key)}
+								>
+									<span class="hidden sm:inline">{tab.label}</span>
+									<span class="sm:hidden">{tab.shortLabel}</span>
+								</button>
+							{/each}
+						</div>
 
-			<!-- Quadrant Analysis -->
-			<div class="max-w-3xl mx-auto px-6 mt-8">
-				<div class="space-y-6 text-slate-600 leading-relaxed">
-					<p>
-						The four quadrants aren't just statistical categories. Each one represents a different kind of relationship
-						between AI and human thinking.
-					</p>
-
-					<!-- Tab bar -->
-					<div class="flex border-b border-slate-200">
-						{#each quadrantTabs as tab (tab.key)}
-							<button
-								class="flex-1 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors {activeQuadrant ===
-								tab.key
-									? 'border-slate-800 text-slate-800'
-									: 'border-transparent text-slate-400 hover:text-slate-600'}"
-								onclick={() => (activeQuadrant = tab.key)}
-							>
-								<span class="hidden sm:inline">{tab.label}</span>
-								<span class="sm:hidden">{tab.shortLabel}</span>
-							</button>
-						{/each}
-					</div>
-
-					<!-- Tab panel -->
-					{#each quadrantTabs as tab (tab.key)}
-						{#if activeQuadrant === tab.key}
-							<div>
-								<p>{tab.description}</p>
-								{#if data.quadrantQuestionIds[tab.key]}
-									{@const qId = data.quadrantQuestionIds[tab.key]}
-									{#if qId && data.featuredQuestions[qId]}
-										<div class="mt-4">
-											<QuestionCard question={data.featuredQuestions[qId]} showCategory showSource />
-										</div>
-									{/if}
+						<!-- Tab panel -->
+						<div class="mt-4 text-slate-600 leading-relaxed">
+							{#each quadrantTabs as tab (tab.key)}
+								{#if activeQuadrant === tab.key}
+									<div>
+										<p>{tab.description}</p>
+										{#if data.quadrantQuestionIds[tab.key]}
+											{@const qId = data.quadrantQuestionIds[tab.key]}
+											{#if qId && data.featuredQuestions[qId]}
+												<div class="mt-4">
+													<QuestionCard question={data.featuredQuestions[qId]} showCategory showSource />
+												</div>
+											{/if}
+										{/if}
+									</div>
 								{/if}
-							</div>
-						{/if}
-					{/each}
+							{/each}
+						</div>
+					</div>
 				</div>
 			</div>
 		</section>
@@ -827,14 +821,6 @@
 								{/if}
 							{/if}
 						</svg>
-						<div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 justify-center">
-							{#each data.categories as cat (cat)}
-								<div class="flex items-center gap-1.5">
-									<div class="w-2.5 h-2.5 rounded-full" style="background: {getCategoryColor(cat)}"></div>
-									<span class="text-xs text-slate-500">{cat}</span>
-								</div>
-							{/each}
-						</div>
 					</div>
 
 					<div class="bg-white rounded-xl border border-slate-200 p-4">
@@ -966,14 +952,6 @@
 								{/if}
 							{/if}
 						</svg>
-						<div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 justify-center">
-							{#each data.categories as cat (cat)}
-								<div class="flex items-center gap-1.5">
-									<div class="w-2.5 h-2.5 rounded-full" style="background: {getCategoryColor(cat)}"></div>
-									<span class="text-xs text-slate-500">{cat}</span>
-								</div>
-							{/each}
-						</div>
 					</div>
 				</div>
 			</div>
