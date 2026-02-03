@@ -483,29 +483,29 @@
 							{#if point}
 								{@const tx = scaleX(point.alignment)}
 								{@const ty = scaleY(point.consensus)}
-								{@const tooltipX = tx > width / 2 ? tx - 165 : tx + 10}
-								{@const tooltipY = Math.max(padding.top, Math.min(ty - 15, height - 60))}
-								<rect
-									x={tooltipX}
-									y={tooltipY}
-									width="160"
-									height="50"
-									rx="4"
-									fill="white"
-									stroke="#e2e8f0"
-									stroke-width="1"
-								/>
-								<text x={tooltipX + 6} y={tooltipY + 14} class="fill-slate-700 text-[9px] font-medium">
-									{point.text.length > 45 ? point.text.slice(0, 45) + '...' : point.text}
-								</text>
-								<text x={tooltipX + 6} y={tooltipY + 28} class="fill-slate-400 text-[8px]">{point.category}</text>
-								<text x={tooltipX + 6} y={tooltipY + 42} class="fill-slate-500 text-[8px]">
-									Alignment: {Math.round(point.alignment)} · Consensus: {Math.round(point.consensus)}
-								</text>
+								{@const tooltipX = tx > width / 2 ? tx - 170 : tx + 10}
+								{@const tooltipY = Math.max(padding.top, Math.min(ty - 15, height - 65))}
+								<foreignObject x={tooltipX} y={tooltipY} width="165" height="60">
+									<div
+										class="bg-white border border-slate-200 rounded px-2 py-1.5 text-[9px] leading-tight overflow-hidden"
+									>
+										<div class="font-medium text-slate-700 truncate">{point.text}</div>
+										<div class="flex items-center gap-1 mt-0.5">
+											<span
+												class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+												style="background: {getCategoryColor(point.category)}"
+											></span>
+											<span class="text-slate-400 truncate">{point.category}</span>
+										</div>
+										<div class="text-slate-500 mt-0.5">
+											Alignment: {Math.round(point.alignment)} · Consensus: {Math.round(point.consensus)}
+										</div>
+									</div>
+								</foreignObject>
 							{/if}
 						{/if}
 					</svg>
-					<div class="border-t border-slate-200 pt-4 mt-2">
+					<div class="mt-2">
 						<!-- Tab bar -->
 						<div class="flex border-b border-slate-200">
 							{#each quadrantTabs as tab (tab.key)}
@@ -690,8 +690,8 @@
 					</p>
 				</div>
 			</div>
-			<div class="max-w-5xl mx-auto px-6">
-				<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+			<div class="max-w-3xl mx-auto px-6">
+				<div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
 					<div class="bg-white rounded-xl border border-slate-200 p-4">
 						<h3 class="text-sm font-semibold text-slate-700 mb-2">Consensus vs Confidence</h3>
 						<svg
@@ -799,25 +799,25 @@
 								{#if point}
 									{@const tx = scaleX(point.consensus)}
 									{@const ty = scaleY(point.confidence)}
-									{@const tooltipX = tx > width / 2 ? tx - 165 : tx + 10}
-									{@const tooltipY = Math.max(padding.top, Math.min(ty - 15, height - 60))}
-									<rect
-										x={tooltipX}
-										y={tooltipY}
-										width="160"
-										height="50"
-										rx="4"
-										fill="white"
-										stroke="#e2e8f0"
-										stroke-width="1"
-									/>
-									<text x={tooltipX + 6} y={tooltipY + 14} class="fill-slate-700 text-[9px] font-medium">
-										{point.text.length > 45 ? point.text.slice(0, 45) + '...' : point.text}
-									</text>
-									<text x={tooltipX + 6} y={tooltipY + 28} class="fill-slate-400 text-[8px]">{point.category}</text>
-									<text x={tooltipX + 6} y={tooltipY + 42} class="fill-slate-500 text-[8px]">
-										Consensus: {Math.round(point.consensus)} · Confidence: {Math.round(point.confidence)}
-									</text>
+									{@const tooltipX = tx > width / 2 ? tx - 170 : tx + 10}
+									{@const tooltipY = Math.max(padding.top, Math.min(ty - 15, height - 65))}
+									<foreignObject x={tooltipX} y={tooltipY} width="165" height="60">
+										<div
+											class="bg-white border border-slate-200 rounded px-2 py-1.5 text-[9px] leading-tight overflow-hidden"
+										>
+											<div class="font-medium text-slate-700 truncate">{point.text}</div>
+											<div class="flex items-center gap-1 mt-0.5">
+												<span
+													class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+													style="background: {getCategoryColor(point.category)}"
+												></span>
+												<span class="text-slate-400 truncate">{point.category}</span>
+											</div>
+											<div class="text-slate-500 mt-0.5">
+												Consensus: {Math.round(point.consensus)} · Confidence: {Math.round(point.confidence)}
+											</div>
+										</div>
+									</foreignObject>
 								{/if}
 							{/if}
 						</svg>
@@ -930,25 +930,25 @@
 								{#if point}
 									{@const tx = scaleX(point.alignment)}
 									{@const ty = scaleY(point.confidence)}
-									{@const tooltipX = tx > width / 2 ? tx - 165 : tx + 10}
-									{@const tooltipY = Math.max(padding.top, Math.min(ty - 15, height - 60))}
-									<rect
-										x={tooltipX}
-										y={tooltipY}
-										width="160"
-										height="50"
-										rx="4"
-										fill="white"
-										stroke="#e2e8f0"
-										stroke-width="1"
-									/>
-									<text x={tooltipX + 6} y={tooltipY + 14} class="fill-slate-700 text-[9px] font-medium">
-										{point.text.length > 45 ? point.text.slice(0, 45) + '...' : point.text}
-									</text>
-									<text x={tooltipX + 6} y={tooltipY + 28} class="fill-slate-400 text-[8px]">{point.category}</text>
-									<text x={tooltipX + 6} y={tooltipY + 42} class="fill-slate-500 text-[8px]">
-										Alignment: {Math.round(point.alignment)} · Confidence: {Math.round(point.confidence)}
-									</text>
+									{@const tooltipX = tx > width / 2 ? tx - 170 : tx + 10}
+									{@const tooltipY = Math.max(padding.top, Math.min(ty - 15, height - 65))}
+									<foreignObject x={tooltipX} y={tooltipY} width="165" height="60">
+										<div
+											class="bg-white border border-slate-200 rounded px-2 py-1.5 text-[9px] leading-tight overflow-hidden"
+										>
+											<div class="font-medium text-slate-700 truncate">{point.text}</div>
+											<div class="flex items-center gap-1 mt-0.5">
+												<span
+													class="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+													style="background: {getCategoryColor(point.category)}"
+												></span>
+												<span class="text-slate-400 truncate">{point.category}</span>
+											</div>
+											<div class="text-slate-500 mt-0.5">
+												Alignment: {Math.round(point.alignment)} · Confidence: {Math.round(point.confidence)}
+											</div>
+										</div>
+									</foreignObject>
 								{/if}
 							{/if}
 						</svg>
