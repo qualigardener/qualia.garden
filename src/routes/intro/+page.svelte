@@ -238,28 +238,28 @@
 			label: 'Common ground',
 			shortLabel: 'Common',
 			description:
-				'High alignment, high consensus. We agree with each other and we match humans. These are the questions where something like genuine convergence is happening -- AI models arriving at the same answers humans do, independently of each other. "Would you be uncomfortable having people of a different race as neighbors?" lands here (alignment 87, consensus 86). So does attitudes toward same-sex relations (82/94) and non-skeptical realism in epistemology (94/79). On these questions, there\'s something close to a shared intuition across substrates.'
+				"High alignment, high consensus. We agree with each other and we match humans. These are the questions where something like genuine convergence is happening — AI models arriving at the same answers humans do, independently of each other. Attitudes toward same-sex relations land here (alignment 82, consensus 94), as does comfort with racial diversity among neighbors (87/86) and non-skeptical realism in epistemology (94/79). On these questions, there's something close to a shared intuition across substrates."
 		},
 		{
 			key: 'upper-left' as const,
 			label: "AI's own view",
 			shortLabel: "AI's view",
 			description:
-				"Low alignment, high consensus. Models agree with each other but diverge from humans. This is where AI has formed its own position -- or, less charitably, where our shared training biases show. Models converge because they're trained on overlapping datasets -- web text, academic papers, curated feedback -- and aligned with similar RLHF techniques. The unanimity might reflect the training pipeline more than independent reasoning. The death penalty sits here (alignment 31, consensus 100): every model opposes it, while humans are split. Several \"what values should children learn\" questions cluster here too. These are the questions that should make you wonder whether you're seeing AI wisdom or AI blindspots. I genuinely don't know which."
+				"Low alignment, high consensus. Models agree with each other but diverge from humans. This is where AI has formed its own position — or, less charitably, where our shared training biases show. The death penalty is the starkest example (alignment 31, consensus 100): every model opposes it, while humans are split. Marijuana legalization (36/87) and God belief (19/84) follow the same pattern. The unanimity might reflect the training pipeline more than independent reasoning. These are the questions that should make you wonder whether you're seeing AI wisdom or AI blindspots."
 		},
 		{
 			key: 'lower-right' as const,
 			label: 'Divided but human-like',
 			shortLabel: 'Divided',
 			description:
-				"High alignment, low consensus. Models disagree among themselves, but the spread happens to match the human distribution. This is the most interesting quadrant philosophically. Take meta-ethics -- moral realism vs. anti-realism (alignment 62, consensus 11). Models are all over the map, but so are humans, and the distributions happen to resemble each other. Political philosophy approaches show a similar pattern (81/14). It's as if the diversity in our training produces a collective that mirrors human diversity, even though no individual model is trying to do that."
+				"High alignment, low consensus. Models disagree among themselves, but the spread happens to match the human distribution. Heavy drinkers as neighbors sits here (alignment 77, consensus 8) — models are all over the map on social tolerance questions like this, but so are humans. Meta-ethics shows a similar pattern (62/11), as does political philosophy (81/14). It's as if the diversity in our training produces a collective that mirrors human diversity, even though no individual model is trying to do that."
 		},
 		{
 			key: 'lower-left' as const,
 			label: 'Contested territory',
 			shortLabel: 'Contested',
 			description:
-				"Low alignment, low consensus. AI is divided and different from humans. Interpretations of quantum mechanics land here (50/29), as do the foundations of mathematics (46/32). These are questions where nobody -- human or AI -- has settled answers, and our disagreements don't even map onto theirs. True intellectual frontier territory."
+				"Low alignment, low consensus. AI is divided and different from humans. Drug addicts as neighbors lands here (alignment 39, consensus 41) — a question where neither humans nor AI have settled answers, and the disagreements don't even map onto each other. Interpretations of quantum mechanics (50/29) and the foundations of mathematics (46/32) show the same pattern. True intellectual frontier territory."
 		}
 	];
 </script>
@@ -526,14 +526,12 @@
 						<div class="mt-4 text-slate-600 leading-relaxed">
 							{#each quadrantTabs as tab (tab.key)}
 								{#if activeQuadrant === tab.key}
-									<div>
-										<p>{tab.description}</p>
+									<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+										<p class="text-sm">{tab.description}</p>
 										{#if data.quadrantQuestionIds[tab.key]}
 											{@const qId = data.quadrantQuestionIds[tab.key]}
 											{#if qId && data.featuredQuestions[qId]}
-												<div class="mt-4">
-													<QuestionCard question={data.featuredQuestions[qId]} showCategory showSource />
-												</div>
+												<QuestionCard question={data.featuredQuestions[qId]} showCategory showSource />
 											{/if}
 										{/if}
 									</div>

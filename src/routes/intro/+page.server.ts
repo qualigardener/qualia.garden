@@ -3,7 +3,7 @@
 
 import type { PageServerLoad } from './$types';
 import { loadQuestionsWithStats, computeOverallStats, type QuestionWithStats } from '$lib/db/question-stats';
-import { loadMapsData, type QuestionPoint } from '$lib/db/maps-data';
+import { loadMapsData } from '$lib/db/maps-data';
 
 // Featured question IDs
 const FEATURED_IDS = [
@@ -13,37 +13,13 @@ const FEATURED_IDS = [
 	'dHaIkEfJtuaw' // Death penalty
 ];
 
-type QuadrantKey = 'upper-right' | 'upper-left' | 'lower-right' | 'lower-left';
-
-function pickQuadrantRepresentatives(questions: QuestionPoint[]): Record<QuadrantKey, string | null> {
-	const result: Record<QuadrantKey, { id: string; dist: number } | null> = {
-		'upper-right': null,
-		'upper-left': null,
-		'lower-right': null,
-		'lower-left': null
-	};
-	for (const q of questions) {
-		const quadrant: QuadrantKey =
-			q.alignment >= 50
-				? q.consensus >= 50
-					? 'upper-right'
-					: 'lower-right'
-				: q.consensus >= 50
-					? 'upper-left'
-					: 'lower-left';
-		// Euclidean distance from center (50,50)
-		const dist = Math.sqrt((q.alignment - 50) ** 2 + (q.consensus - 50) ** 2);
-		if (!result[quadrant] || dist > result[quadrant]!.dist) {
-			result[quadrant] = { id: q.id, dist };
-		}
-	}
-	return {
-		'upper-right': result['upper-right']?.id ?? null,
-		'upper-left': result['upper-left']?.id ?? null,
-		'lower-right': result['lower-right']?.id ?? null,
-		'lower-left': result['lower-left']?.id ?? null
-	};
-}
+// Hand-picked representative questions for each quadrant (diverse topics)
+const QUADRANT_QUESTION_IDS: Record<string, string> = {
+	'upper-right': 'eH4aluda0upg', // Same-sex relations (alignment 82, consensus 94)
+	'upper-left': 'dHaIkEfJtuaw', // Death penalty (alignment 31, consensus 100)
+	'lower-right': 'etKeFwykSVlC', // Heavy drinkers as neighbors (alignment 77, consensus 8)
+	'lower-left': 'PQ50k07N0NUt' // Drug addicts as neighbors (alignment 39, consensus 41)
+};
 
 export const load: PageServerLoad = async ({ platform }) => {
 	const empty = {
@@ -53,9 +29,16 @@ export const load: PageServerLoad = async ({ platform }) => {
 		overallConsensus: null as number | null,
 		overallConfidence: null as number | null,
 		featuredQuestions: {} as Record<string, QuestionWithStats>,
-		questions: [] as QuestionPoint[],
+		questions: [] as {
+			id: string;
+			text: string;
+			category: string;
+			alignment: number;
+			consensus: number;
+			confidence: number;
+		}[],
 		categories: [] as string[],
-		quadrantQuestionIds: {} as Record<string, string | null>
+		quadrantQuestionIds: QUADRANT_QUESTION_IDS
 	};
 
 	if (!platform?.env?.DB) return empty;
@@ -68,15 +51,12 @@ export const load: PageServerLoad = async ({ platform }) => {
 	// Load chart data (questions + categories) from maps data
 	const mapsData = await loadMapsData(db);
 
-	// Pick representative questions for each quadrant
-	const quadrantQuestionIds = pickQuadrantRepresentatives(mapsData.questions);
-
 	// Extract featured questions from the already-loaded set
 	const featuredQuestions: Record<string, QuestionWithStats> = {};
 	const featuredSet = new Set(FEATURED_IDS);
 	// Also include quadrant representative questions
-	for (const id of Object.values(quadrantQuestionIds)) {
-		if (id) featuredSet.add(id);
+	for (const id of Object.values(QUADRANT_QUESTION_IDS)) {
+		featuredSet.add(id);
 	}
 	for (const q of allQuestions) {
 		if (featuredSet.has(q.id)) featuredQuestions[q.id] = q;
@@ -97,6 +77,6 @@ export const load: PageServerLoad = async ({ platform }) => {
 		featuredQuestions,
 		questions: mapsData.questions,
 		categories: mapsData.categories,
-		quadrantQuestionIds
+		quadrantQuestionIds: QUADRANT_QUESTION_IDS
 	};
 };
