@@ -28,18 +28,15 @@ export const load: PageServerLoad = async ({ platform }) => {
 	if (!platform?.env?.DB) return empty;
 	const db = platform.env.DB;
 
-	// Load all published questions for overall stats
+	// Load all published questions (used for overall stats + featured extraction)
 	const allQuestions = await loadQuestionsWithStats(db, { status: 'published' });
 	const overall = computeOverallStats(allQuestions);
 
-	// Load featured questions with full stats
+	// Extract featured questions from the already-loaded set
 	const featuredQuestions: Record<string, QuestionWithStats> = {};
-	const featuredData = await loadQuestionsWithStats(db, {
-		status: 'published',
-		questionIds: FEATURED_IDS
-	});
-	for (const q of featuredData) {
-		featuredQuestions[q.id] = q;
+	const featuredSet = new Set(FEATURED_IDS);
+	for (const q of allQuestions) {
+		if (featuredSet.has(q.id)) featuredQuestions[q.id] = q;
 	}
 
 	// Load chart data (questions + categories) from maps data

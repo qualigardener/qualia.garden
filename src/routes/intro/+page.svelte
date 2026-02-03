@@ -181,9 +181,9 @@
 		if (unique.length < 2)
 			return {
 				x1: scaleX(0),
-				y1: scaleY(reg.intercept),
+				y1: scaleY(Math.max(0, Math.min(100, reg.intercept))),
 				x2: scaleX(100),
-				y2: scaleY(reg.slope * 100 + reg.intercept)
+				y2: scaleY(Math.max(0, Math.min(100, reg.slope * 100 + reg.intercept)))
 			};
 		return {
 			x1: scaleX(unique[0].x),
