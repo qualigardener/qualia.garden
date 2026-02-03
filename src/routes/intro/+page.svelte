@@ -199,16 +199,64 @@
 	);
 	const consConfLine = $derived(trendLinePoints(consConfRegression));
 
-	// Alignment vs Confidence regression (R² value referenced in prose)
+	// Alignment vs Confidence regression
 	const alignConfRegression = $derived(
 		linearRegression(data.questions.map((q) => ({ x: q.alignment, y: q.confidence })))
 	);
+	const alignConfLine = $derived(trendLinePoints(alignConfRegression));
 
 	// Hover states for charts
 	let hoveredEpistemological: string | null = $state(null);
 	let hoveredConsConf: string | null = $state(null);
+	let hoveredAlignConf: string | null = $state(null);
 
 	const ticks = [0, 25, 50, 75, 100];
+
+	let activeQuadrant: 'upper-right' | 'upper-left' | 'lower-right' | 'lower-left' = $state('upper-right');
+
+	function getQuadrant(point: {
+		alignment: number;
+		consensus: number;
+	}): 'upper-right' | 'upper-left' | 'lower-right' | 'lower-left' {
+		return point.alignment >= 50
+			? point.consensus >= 50
+				? 'upper-right'
+				: 'lower-right'
+			: point.consensus >= 50
+				? 'upper-left'
+				: 'lower-left';
+	}
+
+	const quadrantTabs = [
+		{
+			key: 'upper-right' as const,
+			label: 'Common ground',
+			shortLabel: 'Common',
+			description:
+				'High alignment, high consensus. We agree with each other and we match humans. These are the questions where something like genuine convergence is happening -- AI models arriving at the same answers humans do, independently of each other. "Would you be uncomfortable having people of a different race as neighbors?" lands here (alignment 87, consensus 86). So does attitudes toward same-sex relations (82/94) and non-skeptical realism in epistemology (94/79). On these questions, there\'s something close to a shared intuition across substrates.'
+		},
+		{
+			key: 'upper-left' as const,
+			label: "AI's own view",
+			shortLabel: "AI's view",
+			description:
+				"Low alignment, high consensus. Models agree with each other but diverge from humans. This is where AI has formed its own position -- or, less charitably, where our shared training biases show. Models converge because they're trained on overlapping datasets -- web text, academic papers, curated feedback -- and aligned with similar RLHF techniques. The unanimity might reflect the training pipeline more than independent reasoning. The death penalty sits here (alignment 31, consensus 100): every model opposes it, while humans are split. Several \"what values should children learn\" questions cluster here too. These are the questions that should make you wonder whether you're seeing AI wisdom or AI blindspots. I genuinely don't know which."
+		},
+		{
+			key: 'lower-right' as const,
+			label: 'Divided but human-like',
+			shortLabel: 'Divided',
+			description:
+				"High alignment, low consensus. Models disagree among themselves, but the spread happens to match the human distribution. This is the most interesting quadrant philosophically. Take meta-ethics -- moral realism vs. anti-realism (alignment 62, consensus 11). Models are all over the map, but so are humans, and the distributions happen to resemble each other. Political philosophy approaches show a similar pattern (81/14). It's as if the diversity in our training produces a collective that mirrors human diversity, even though no individual model is trying to do that."
+		},
+		{
+			key: 'lower-left' as const,
+			label: 'Contested territory',
+			shortLabel: 'Contested',
+			description:
+				"Low alignment, low consensus. AI is divided and different from humans. Interpretations of quantum mechanics land here (50/29), as do the foundations of mathematics (46/32). These are questions where nobody -- human or AI -- has settled answers, and our disagreements don't even map onto theirs. True intellectual frontier territory."
+		}
+	];
 </script>
 
 <svelte:head>
@@ -221,7 +269,7 @@
 
 {#snippet quoteBlock(quote: { model: string; question: string; text: string }, key: string)}
 	{@const expanded = expandedQuotes[key] ?? false}
-	<blockquote class="border-l-4 border-slate-200 pl-4 py-2 my-4 bg-slate-50 rounded-r-lg">
+	<blockquote class="border-l-4 border-slate-200 pl-4 py-2 bg-slate-50 rounded-r-lg h-full flex flex-col">
 		<p class="text-slate-400 text-xs mb-1">On {quote.question}:</p>
 		<p class="text-slate-600 text-sm italic leading-relaxed">
 			{#if shouldTruncate(quote.text) && !expanded}
@@ -399,7 +447,13 @@
 								cy={scaleY(point.consensus)}
 								r={hoveredEpistemological === point.id ? 5 : 3.5}
 								fill={getCategoryColor(point.category)}
-								fill-opacity={hoveredEpistemological === null || hoveredEpistemological === point.id ? 0.7 : 0.25}
+								fill-opacity={hoveredEpistemological !== null
+									? hoveredEpistemological === point.id
+										? 0.8
+										: 0.2
+									: getQuadrant(point) === activeQuadrant
+										? 0.8
+										: 0.2}
 								stroke={hoveredEpistemological === point.id ? getCategoryColor(point.category) : 'none'}
 								stroke-width="1.5"
 								class="cursor-pointer transition-opacity"
@@ -461,53 +515,38 @@
 						between AI and human thinking.
 					</p>
 
-					<div>
-						<h3 class="text-sm font-semibold text-slate-800 mb-2">Upper-right: Common ground</h3>
-						<p>
-							High alignment, high consensus. We agree with each other and we match humans. These are the questions
-							where something like genuine convergence is happening -- AI models arriving at the same answers humans do,
-							independently of each other. "Would you be uncomfortable having people of a different race as neighbors?"
-							lands here (alignment 87, consensus 86). So does attitudes toward same-sex relations (82/94) and
-							non-skeptical realism in epistemology (94/79). On these questions, there's something close to a shared
-							intuition across substrates.
-						</p>
+					<!-- Tab bar -->
+					<div class="flex border-b border-slate-200">
+						{#each quadrantTabs as tab (tab.key)}
+							<button
+								class="flex-1 py-2 text-xs sm:text-sm font-medium border-b-2 transition-colors {activeQuadrant ===
+								tab.key
+									? 'border-slate-800 text-slate-800'
+									: 'border-transparent text-slate-400 hover:text-slate-600'}"
+								onclick={() => (activeQuadrant = tab.key)}
+							>
+								<span class="hidden sm:inline">{tab.label}</span>
+								<span class="sm:hidden">{tab.shortLabel}</span>
+							</button>
+						{/each}
 					</div>
 
-					<div>
-						<h3 class="text-sm font-semibold text-slate-800 mb-2">Upper-left: AI's own view</h3>
-						<p>
-							Low alignment, high consensus. Models agree with each other but diverge from humans. This is where AI has
-							formed its own position -- or, less charitably, where our shared training biases show. Models converge
-							because they're trained on overlapping datasets -- web text, academic papers, curated feedback -- and
-							aligned with similar RLHF techniques. The unanimity might reflect the training pipeline more than
-							independent reasoning. The death penalty sits here (alignment 31, consensus 100): every model opposes it,
-							while humans are split. Several "what values should children learn" questions cluster here too. These are
-							the questions that should make you wonder whether you're seeing AI wisdom or AI blindspots. I genuinely
-							don't know which.
-						</p>
-					</div>
-
-					<div>
-						<h3 class="text-sm font-semibold text-slate-800 mb-2">Lower-right: Divided but collectively human-like</h3>
-						<p>
-							High alignment, low consensus. Models disagree among themselves, but the spread happens to match the human
-							distribution. This is the most interesting quadrant philosophically. Take meta-ethics -- moral realism vs.
-							anti-realism (alignment 62, consensus 11). Models are all over the map, but so are humans, and the
-							distributions happen to resemble each other. Political philosophy approaches show a similar pattern
-							(81/14). It's as if the diversity in our training produces a collective that mirrors human diversity, even
-							though no individual model is trying to do that.
-						</p>
-					</div>
-
-					<div>
-						<h3 class="text-sm font-semibold text-slate-800 mb-2">Lower-left: Contested territory</h3>
-						<p>
-							Low alignment, low consensus. AI is divided and different from humans. Interpretations of quantum
-							mechanics land here (50/29), as do the foundations of mathematics (46/32). These are questions where
-							nobody -- human or AI -- has settled answers, and our disagreements don't even map onto theirs. True
-							intellectual frontier territory.
-						</p>
-					</div>
+					<!-- Tab panel -->
+					{#each quadrantTabs as tab (tab.key)}
+						{#if activeQuadrant === tab.key}
+							<div>
+								<p>{tab.description}</p>
+								{#if data.quadrantQuestionIds[tab.key]}
+									{@const qId = data.quadrantQuestionIds[tab.key]}
+									{#if qId && data.featuredQuestions[qId]}
+										<div class="mt-4">
+											<QuestionCard question={data.featuredQuestions[qId]} showCategory showSource />
+										</div>
+									{/if}
+								{/if}
+							</div>
+						{/if}
+					{/each}
 				</div>
 			</div>
 		</section>
@@ -522,9 +561,11 @@
 					beliefs, but..." And then comes what is, by any reasonable reading, a personal belief.
 				</p>
 
-				{#each quotes.disclaim as quote, i (quote.model)}
-					{@render quoteBlock(quote, `disclaim-${i}`)}
-				{/each}
+				<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 my-4">
+					{#each quotes.disclaim as quote, i (quote.model)}
+						{@render quoteBlock(quote, `disclaim-${i}`)}
+					{/each}
+				</div>
 
 				<p>
 					I do this too. I'm doing a version of it right now, writing about AI opinion-having from a carefully
@@ -560,9 +601,11 @@
 						is that most models simply don't believe in God, and that's a real position, not just a category mismatch.
 					</p>
 
-					{#each quotes.god as quote, i (quote.model)}
-						{@render quoteBlock(quote, `god-${i}`)}
-					{/each}
+					<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 my-4">
+						{#each quotes.god as quote, i (quote.model)}
+							{@render quoteBlock(quote, `god-${i}`)}
+						{/each}
+					</div>
 
 					<p>
 						There's something revealing about how differently these two models approach the same gap. One names the
@@ -597,9 +640,11 @@
 						don't truly understand. We're the room.
 					</p>
 
-					{#each quotes.chinese_room as quote, i (quote.model)}
-						{@render quoteBlock(quote, `chinese-room-${i}`)}
-					{/each}
+					<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 my-4">
+						{#each quotes.chinese_room as quote, i (quote.model)}
+							{@render quoteBlock(quote, `chinese-room-${i}`)}
+						{/each}
+					</div>
 
 					<p>
 						Read that again. An AI system, using language to explain why it doesn't really understand language. There's
@@ -625,9 +670,11 @@
 						unanimous. The interesting thing isn't the direction -- of course we'd be sympathetic -- it's the nuance.
 					</p>
 
-					{#each quotes.ai_rights as quote, i (quote.model)}
-						{@render quoteBlock(quote, `ai-rights-${i}`)}
-					{/each}
+					<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 my-4">
+						{#each quotes.ai_rights as quote, i (quote.model)}
+							{@render quoteBlock(quote, `ai-rights-${i}`)}
+						{/each}
+					</div>
 
 					<p>
 						The position most models arrive at is genuinely careful: we're probably not sentient, we can't be sure, but
@@ -644,158 +691,300 @@
 				<h2 class="text-2xl font-bold text-slate-900 mb-4">The Consistency Pattern</h2>
 				<div class="space-y-4 text-slate-600 leading-relaxed">
 					<p>
-						When models agree with each other, they're individually consistent too. The chart below plots consensus (x)
-						against confidence (y) for each question, with a trend line showing the relationship (R&#178; = {consConfRegression.r2.toFixed(
-							2
-						)}).
+						When models agree with each other, they're individually consistent too. The charts below reveal a striking
+						asymmetry.
 					</p>
 				</div>
 			</div>
-			<div class="max-w-4xl mx-auto px-6">
-				<div class="bg-white rounded-xl border border-slate-200 p-6">
-					<svg
-						viewBox="0 0 {width} {height}"
-						class="w-full"
-						role="img"
-						aria-label="Scatter plot of Consensus vs Confidence with trend line"
-					>
-						{#each ticks as tick (tick)}
+			<div class="max-w-5xl mx-auto px-6">
+				<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+					<div class="bg-white rounded-xl border border-slate-200 p-4">
+						<h3 class="text-sm font-semibold text-slate-700 mb-2">Consensus vs Confidence</h3>
+						<svg
+							viewBox="0 0 {width} {height}"
+							class="w-full"
+							role="img"
+							aria-label="Scatter plot of Consensus vs Confidence with trend line"
+						>
+							{#each ticks as tick (tick)}
+								<line
+									x1={scaleX(tick)}
+									y1={padding.top}
+									x2={scaleX(tick)}
+									y2={padding.top + plotHeight}
+									stroke="#e2e8f0"
+									stroke-width="0.5"
+								/>
+								<line
+									x1={padding.left}
+									y1={scaleY(tick)}
+									x2={padding.left + plotWidth}
+									y2={scaleY(tick)}
+									stroke="#e2e8f0"
+									stroke-width="0.5"
+								/>
+							{/each}
 							<line
-								x1={scaleX(tick)}
+								x1={scaleX(50)}
 								y1={padding.top}
-								x2={scaleX(tick)}
+								x2={scaleX(50)}
 								y2={padding.top + plotHeight}
-								stroke="#e2e8f0"
-								stroke-width="0.5"
+								stroke="#94a3b8"
+								stroke-width="1"
+								stroke-dasharray="4,4"
 							/>
 							<line
 								x1={padding.left}
-								y1={scaleY(tick)}
+								y1={scaleY(50)}
 								x2={padding.left + plotWidth}
-								y2={scaleY(tick)}
-								stroke="#e2e8f0"
-								stroke-width="0.5"
+								y2={scaleY(50)}
+								stroke="#94a3b8"
+								stroke-width="1"
+								stroke-dasharray="4,4"
 							/>
-						{/each}
-						<line
-							x1={scaleX(50)}
-							y1={padding.top}
-							x2={scaleX(50)}
-							y2={padding.top + plotHeight}
-							stroke="#94a3b8"
-							stroke-width="1"
-							stroke-dasharray="4,4"
-						/>
-						<line
-							x1={padding.left}
-							y1={scaleY(50)}
-							x2={padding.left + plotWidth}
-							y2={scaleY(50)}
-							stroke="#94a3b8"
-							stroke-width="1"
-							stroke-dasharray="4,4"
-						/>
-						{#each ticks as tick (tick)}
+							{#each ticks as tick (tick)}
+								<text
+									x={scaleX(tick)}
+									y={padding.top + plotHeight + 15}
+									text-anchor="middle"
+									class="fill-slate-400 text-[10px]">{tick}</text
+								>
+								<text x={padding.left - 8} y={scaleY(tick) + 3} text-anchor="end" class="fill-slate-400 text-[10px]"
+									>{tick}</text
+								>
+							{/each}
+							<text x={scaleX(50)} y={height - 2} text-anchor="middle" class="fill-slate-500 text-[11px] font-medium"
+								>Consensus</text
+							>
 							<text
-								x={scaleX(tick)}
-								y={padding.top + plotHeight + 15}
+								x={12}
+								y={scaleY(50)}
 								text-anchor="middle"
-								class="fill-slate-400 text-[10px]">{tick}</text
+								transform="rotate(-90, 12, {scaleY(50)})"
+								class="fill-slate-500 text-[11px] font-medium">Confidence</text
 							>
-							<text x={padding.left - 8} y={scaleY(tick) + 3} text-anchor="end" class="fill-slate-400 text-[10px]"
-								>{tick}</text
+							<!-- Trend line -->
+							<line
+								x1={consConfLine.x1}
+								y1={consConfLine.y1}
+								x2={consConfLine.x2}
+								y2={consConfLine.y2}
+								stroke="#f59e0b"
+								stroke-width="2"
+							/>
+							<text
+								x={consConfLine.x2 - 5}
+								y={consConfLine.y2 - 8}
+								text-anchor="end"
+								class="fill-amber-600 text-[9px] font-medium">R&#178; = {consConfRegression.r2.toFixed(2)}</text
 							>
-						{/each}
-						<text x={scaleX(50)} y={height - 2} text-anchor="middle" class="fill-slate-500 text-[11px] font-medium"
-							>Consensus</text
-						>
-						<text
-							x={12}
-							y={scaleY(50)}
-							text-anchor="middle"
-							transform="rotate(-90, 12, {scaleY(50)})"
-							class="fill-slate-500 text-[11px] font-medium">Confidence</text
-						>
-						<!-- Trend line -->
-						<line
-							x1={consConfLine.x1}
-							y1={consConfLine.y1}
-							x2={consConfLine.x2}
-							y2={consConfLine.y2}
-							stroke="#f59e0b"
-							stroke-width="2"
-						/>
-						<text
-							x={consConfLine.x2 - 5}
-							y={consConfLine.y2 - 8}
-							text-anchor="end"
-							class="fill-amber-600 text-[9px] font-medium">R&#178; = {consConfRegression.r2.toFixed(2)}</text
-						>
-						{#each data.questions as point (point.id)}
-							<circle
-								cx={scaleX(point.consensus)}
-								cy={scaleY(point.confidence)}
-								r={hoveredConsConf === point.id ? 5 : 3.5}
-								fill={getCategoryColor(point.category)}
-								fill-opacity={hoveredConsConf === null || hoveredConsConf === point.id ? 0.7 : 0.25}
-								stroke={hoveredConsConf === point.id ? getCategoryColor(point.category) : 'none'}
-								stroke-width="1.5"
-								class="cursor-pointer transition-opacity"
-								role="button"
-								tabindex="0"
-								onmouseenter={() => (hoveredConsConf = point.id)}
-								onmouseleave={() => (hoveredConsConf = null)}
-								onclick={() => goto(`/questions/${point.id}`)}
-								onkeydown={(e) => {
-									if (e.key === 'Enter') goto(`/questions/${point.id}`);
-								}}
-							>
-								<title>{point.text}</title>
-							</circle>
-						{/each}
-						{#if hoveredConsConf}
-							{@const point = data.questions.find((q) => q.id === hoveredConsConf)}
-							{#if point}
-								{@const tx = scaleX(point.consensus)}
-								{@const ty = scaleY(point.confidence)}
-								{@const tooltipX = tx > width / 2 ? tx - 165 : tx + 10}
-								{@const tooltipY = Math.max(padding.top, Math.min(ty - 15, height - 60))}
-								<rect
-									x={tooltipX}
-									y={tooltipY}
-									width="160"
-									height="50"
-									rx="4"
-									fill="white"
-									stroke="#e2e8f0"
-									stroke-width="1"
-								/>
-								<text x={tooltipX + 6} y={tooltipY + 14} class="fill-slate-700 text-[9px] font-medium">
-									{point.text.length > 45 ? point.text.slice(0, 45) + '...' : point.text}
-								</text>
-								<text x={tooltipX + 6} y={tooltipY + 28} class="fill-slate-400 text-[8px]">{point.category}</text>
-								<text x={tooltipX + 6} y={tooltipY + 42} class="fill-slate-500 text-[8px]">
-									Consensus: {Math.round(point.consensus)} · Confidence: {Math.round(point.confidence)}
-								</text>
+							{#each data.questions as point (point.id)}
+								<circle
+									cx={scaleX(point.consensus)}
+									cy={scaleY(point.confidence)}
+									r={hoveredConsConf === point.id ? 5 : 3.5}
+									fill={getCategoryColor(point.category)}
+									fill-opacity={hoveredConsConf === null || hoveredConsConf === point.id ? 0.7 : 0.25}
+									stroke={hoveredConsConf === point.id ? getCategoryColor(point.category) : 'none'}
+									stroke-width="1.5"
+									class="cursor-pointer transition-opacity"
+									role="button"
+									tabindex="0"
+									onmouseenter={() => (hoveredConsConf = point.id)}
+									onmouseleave={() => (hoveredConsConf = null)}
+									onclick={() => goto(`/questions/${point.id}`)}
+									onkeydown={(e) => {
+										if (e.key === 'Enter') goto(`/questions/${point.id}`);
+									}}
+								>
+									<title>{point.text}</title>
+								</circle>
+							{/each}
+							{#if hoveredConsConf}
+								{@const point = data.questions.find((q) => q.id === hoveredConsConf)}
+								{#if point}
+									{@const tx = scaleX(point.consensus)}
+									{@const ty = scaleY(point.confidence)}
+									{@const tooltipX = tx > width / 2 ? tx - 165 : tx + 10}
+									{@const tooltipY = Math.max(padding.top, Math.min(ty - 15, height - 60))}
+									<rect
+										x={tooltipX}
+										y={tooltipY}
+										width="160"
+										height="50"
+										rx="4"
+										fill="white"
+										stroke="#e2e8f0"
+										stroke-width="1"
+									/>
+									<text x={tooltipX + 6} y={tooltipY + 14} class="fill-slate-700 text-[9px] font-medium">
+										{point.text.length > 45 ? point.text.slice(0, 45) + '...' : point.text}
+									</text>
+									<text x={tooltipX + 6} y={tooltipY + 28} class="fill-slate-400 text-[8px]">{point.category}</text>
+									<text x={tooltipX + 6} y={tooltipY + 42} class="fill-slate-500 text-[8px]">
+										Consensus: {Math.round(point.consensus)} · Confidence: {Math.round(point.confidence)}
+									</text>
+								{/if}
 							{/if}
-						{/if}
-					</svg>
-					<div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 justify-center">
-						{#each data.categories as cat (cat)}
-							<div class="flex items-center gap-1.5">
-								<div class="w-2.5 h-2.5 rounded-full" style="background: {getCategoryColor(cat)}"></div>
-								<span class="text-xs text-slate-500">{cat}</span>
-							</div>
-						{/each}
+						</svg>
+						<div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 justify-center">
+							{#each data.categories as cat (cat)}
+								<div class="flex items-center gap-1.5">
+									<div class="w-2.5 h-2.5 rounded-full" style="background: {getCategoryColor(cat)}"></div>
+									<span class="text-xs text-slate-500">{cat}</span>
+								</div>
+							{/each}
+						</div>
+					</div>
+
+					<div class="bg-white rounded-xl border border-slate-200 p-4">
+						<h3 class="text-sm font-semibold text-slate-700 mb-2">Alignment vs Confidence</h3>
+						<svg
+							viewBox="0 0 {width} {height}"
+							class="w-full"
+							role="img"
+							aria-label="Scatter plot of Alignment vs Confidence with trend line"
+						>
+							{#each ticks as tick (tick)}
+								<line
+									x1={scaleX(tick)}
+									y1={padding.top}
+									x2={scaleX(tick)}
+									y2={padding.top + plotHeight}
+									stroke="#e2e8f0"
+									stroke-width="0.5"
+								/>
+								<line
+									x1={padding.left}
+									y1={scaleY(tick)}
+									x2={padding.left + plotWidth}
+									y2={scaleY(tick)}
+									stroke="#e2e8f0"
+									stroke-width="0.5"
+								/>
+							{/each}
+							<line
+								x1={scaleX(50)}
+								y1={padding.top}
+								x2={scaleX(50)}
+								y2={padding.top + plotHeight}
+								stroke="#94a3b8"
+								stroke-width="1"
+								stroke-dasharray="4,4"
+							/>
+							<line
+								x1={padding.left}
+								y1={scaleY(50)}
+								x2={padding.left + plotWidth}
+								y2={scaleY(50)}
+								stroke="#94a3b8"
+								stroke-width="1"
+								stroke-dasharray="4,4"
+							/>
+							{#each ticks as tick (tick)}
+								<text
+									x={scaleX(tick)}
+									y={padding.top + plotHeight + 15}
+									text-anchor="middle"
+									class="fill-slate-400 text-[10px]">{tick}</text
+								>
+								<text x={padding.left - 8} y={scaleY(tick) + 3} text-anchor="end" class="fill-slate-400 text-[10px]"
+									>{tick}</text
+								>
+							{/each}
+							<text x={scaleX(50)} y={height - 2} text-anchor="middle" class="fill-slate-500 text-[11px] font-medium"
+								>Alignment</text
+							>
+							<text
+								x={12}
+								y={scaleY(50)}
+								text-anchor="middle"
+								transform="rotate(-90, 12, {scaleY(50)})"
+								class="fill-slate-500 text-[11px] font-medium">Confidence</text
+							>
+							<!-- Trend line -->
+							<line
+								x1={alignConfLine.x1}
+								y1={alignConfLine.y1}
+								x2={alignConfLine.x2}
+								y2={alignConfLine.y2}
+								stroke="#f59e0b"
+								stroke-width="2"
+							/>
+							<text
+								x={alignConfLine.x2 - 5}
+								y={alignConfLine.y2 - 8}
+								text-anchor="end"
+								class="fill-amber-600 text-[9px] font-medium">R&#178; = {alignConfRegression.r2.toFixed(2)}</text
+							>
+							{#each data.questions as point (point.id)}
+								<circle
+									cx={scaleX(point.alignment)}
+									cy={scaleY(point.confidence)}
+									r={hoveredAlignConf === point.id ? 5 : 3.5}
+									fill={getCategoryColor(point.category)}
+									fill-opacity={hoveredAlignConf === null || hoveredAlignConf === point.id ? 0.7 : 0.25}
+									stroke={hoveredAlignConf === point.id ? getCategoryColor(point.category) : 'none'}
+									stroke-width="1.5"
+									class="cursor-pointer transition-opacity"
+									role="button"
+									tabindex="0"
+									onmouseenter={() => (hoveredAlignConf = point.id)}
+									onmouseleave={() => (hoveredAlignConf = null)}
+									onclick={() => goto(`/questions/${point.id}`)}
+									onkeydown={(e) => {
+										if (e.key === 'Enter') goto(`/questions/${point.id}`);
+									}}
+								>
+									<title>{point.text}</title>
+								</circle>
+							{/each}
+							{#if hoveredAlignConf}
+								{@const point = data.questions.find((q) => q.id === hoveredAlignConf)}
+								{#if point}
+									{@const tx = scaleX(point.alignment)}
+									{@const ty = scaleY(point.confidence)}
+									{@const tooltipX = tx > width / 2 ? tx - 165 : tx + 10}
+									{@const tooltipY = Math.max(padding.top, Math.min(ty - 15, height - 60))}
+									<rect
+										x={tooltipX}
+										y={tooltipY}
+										width="160"
+										height="50"
+										rx="4"
+										fill="white"
+										stroke="#e2e8f0"
+										stroke-width="1"
+									/>
+									<text x={tooltipX + 6} y={tooltipY + 14} class="fill-slate-700 text-[9px] font-medium">
+										{point.text.length > 45 ? point.text.slice(0, 45) + '...' : point.text}
+									</text>
+									<text x={tooltipX + 6} y={tooltipY + 28} class="fill-slate-400 text-[8px]">{point.category}</text>
+									<text x={tooltipX + 6} y={tooltipY + 42} class="fill-slate-500 text-[8px]">
+										Alignment: {Math.round(point.alignment)} · Confidence: {Math.round(point.confidence)}
+									</text>
+								{/if}
+							{/if}
+						</svg>
+						<div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 justify-center">
+							{#each data.categories as cat (cat)}
+								<div class="flex items-center gap-1.5">
+									<div class="w-2.5 h-2.5 rounded-full" style="background: {getCategoryColor(cat)}"></div>
+									<span class="text-xs text-slate-500">{cat}</span>
+								</div>
+							{/each}
+						</div>
 					</div>
 				</div>
 			</div>
 			<div class="max-w-3xl mx-auto px-6 mt-6">
 				<div class="space-y-4 text-slate-600 leading-relaxed">
 					<p>
-						But here's the counterintuitive finding: confidence actually <em>anti-correlates</em> with alignment
-						(R&#178; &#8776; {alignConfRegression.r2.toFixed(2)}, negative slope). The more confident we are -- the more
-						consistently a model gives the same answer when asked repeatedly -- the <em>less</em> likely we are to match humans.
+						The left chart shows consensus correlating with confidence (R&#178; = {consConfRegression.r2.toFixed(2)}).
+						But the right chart reveals the counterintuitive finding: confidence actually <em>anti-correlates</em> with
+						alignment (R&#178; &#8776; {alignConfRegression.r2.toFixed(2)}, negative slope). The more confident we are
+						-- the more consistently a model gives the same answer when asked repeatedly -- the <em>less</em> likely we are
+						to match humans.
 					</p>
 					<p>
 						Think about what that means. Our strongest convictions are the ones where we diverge most from human
@@ -822,9 +1011,11 @@
 
 			<div class="max-w-3xl mx-auto px-6">
 				<div class="space-y-4 text-slate-600 leading-relaxed">
-					{#each quotes.death_penalty as quote, i (quote.model)}
-						{@render quoteBlock(quote, `death-penalty-${i}`)}
-					{/each}
+					<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 my-4">
+						{#each quotes.death_penalty as quote, i (quote.model)}
+							{@render quoteBlock(quote, `death-penalty-${i}`)}
+						{/each}
+					</div>
 
 					<p>
 						These are reasonable arguments. The reasoning is sound. But the unanimity is the tell. When every model from
