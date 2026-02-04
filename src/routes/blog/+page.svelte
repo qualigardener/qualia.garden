@@ -1,20 +1,23 @@
 <script lang="ts">
 	// ABOUTME: Blog index page with inline post previews.
-	// ABOUTME: Renders each post's preview.md content with a "Continue reading" link.
+	// ABOUTME: Uses preview.md if available, otherwise falls back to full content.md.
 
 	import Footer from '$lib/components/Footer.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	const previewModules = import.meta.glob('./*/preview.md', { eager: true }) as Record<
-		string,
-		{ default: typeof import('svelte').SvelteComponent }
-	>;
+	type MdModule = { default: typeof import('svelte').SvelteComponent };
 
-	function getPreviewComponent(slug: string) {
-		const key = `./${slug}/preview.md`;
-		return previewModules[key]?.default;
+	const previewModules = import.meta.glob('./*/preview.md', { eager: true }) as Record<string, MdModule>;
+	const contentModules = import.meta.glob('./*/content.md', { eager: true }) as Record<string, MdModule>;
+
+	function getListingComponent(slug: string) {
+		return previewModules[`./${slug}/preview.md`]?.default ?? contentModules[`./${slug}/content.md`]?.default;
+	}
+
+	function hasPreview(slug: string) {
+		return `./${slug}/preview.md` in previewModules;
 	}
 </script>
 
@@ -34,7 +37,7 @@
 	<main class="py-12 sm:py-16">
 		<div class="max-w-3xl mx-auto px-6">
 			{#each data.posts as post (post.slug)}
-				{@const PreviewComponent = getPreviewComponent(post.slug)}
+				{@const ListingComponent = getListingComponent(post.slug)}
 				<article>
 					<header class="mb-8">
 						<a href="/blog/{post.slug}" class="group">
@@ -59,23 +62,25 @@
 						</div>
 					</header>
 
-					{#if PreviewComponent}
+					{#if ListingComponent}
 						<div class="prose">
-							<PreviewComponent data={data.postData} />
+							<ListingComponent data={data.postData} />
 						</div>
 					{:else}
 						<p class="text-slate-600 leading-relaxed">{post.description}</p>
 					{/if}
 
-					<a
-						href="/blog/{post.slug}"
-						class="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 font-medium transition-colors mt-8"
-					>
-						Continue reading
-						<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-							<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-						</svg>
-					</a>
+					{#if hasPreview(post.slug)}
+						<a
+							href="/blog/{post.slug}"
+							class="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 font-medium transition-colors mt-8"
+						>
+							Continue reading
+							<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+								<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+							</svg>
+						</a>
+					{/if}
 				</article>
 
 				{#if data.posts.indexOf(post) < data.posts.length - 1}
