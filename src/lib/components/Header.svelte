@@ -26,7 +26,7 @@
 				<span class="font-semibold text-slate-800 text-lg tracking-tight">Qualia Garden</span>
 			</a>
 			<nav class="flex items-center gap-1">
-				<a href="/intro" class="{linkBase} {isActive('/intro') ? linkActive : linkInactive}"> Intro </a>
+				<a href="/blog" class="{linkBase} {isActive('/blog') ? linkActive : linkInactive}"> Blog </a>
 				<a href="/questions" class="{linkBase} {isActive('/questions') ? linkActive : linkInactive}"> Questions </a>
 				<a href="/models" class="{linkBase} {isActive('/models') ? linkActive : linkInactive}"> Models </a>
 				{#if isAdmin}
