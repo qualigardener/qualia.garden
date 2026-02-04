@@ -40,12 +40,12 @@
 								{post.title}
 							</h2>
 						</a>
-						<div class="mt-3 flex items-center gap-3 text-slate-400">
-							{#if post.subtitle}
-								<span class="text-base">{post.subtitle}</span>
+						<div class="mt-3 flex items-center gap-3 text-slate-400 text-sm">
+							{#if post.author}
+								<span>{post.author}</span>
 								<span class="text-slate-300">·</span>
 							{/if}
-							<time class="text-sm">
+							<time>
 								{new Date(post.date + 'T00:00:00').toLocaleDateString('en-US', {
 									year: 'numeric',
 									month: 'long',

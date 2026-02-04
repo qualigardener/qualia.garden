@@ -8,13 +8,13 @@
 	interface Props {
 		title: string;
 		description: string;
-		subtitle?: string;
+		author?: string;
 		date?: string;
 		children: Snippet;
 		[key: string]: unknown;
 	}
 
-	let { title, description, subtitle, date, children, ..._ }: Props = $props();
+	let { title, description, author, date, children, ..._ }: Props = $props();
 
 	const formattedDate = $derived(
 		date
@@ -35,16 +35,16 @@
 <div class="min-h-screen">
 	<header class="max-w-3xl mx-auto px-6 pt-10 sm:pt-14 pb-8">
 		<h1 class="text-3xl sm:text-4xl font-bold text-slate-900 leading-tight">{title}</h1>
-		{#if subtitle || formattedDate}
-			<div class="mt-3 flex items-center gap-3 text-slate-400">
-				{#if subtitle}
-					<span class="text-base">{subtitle}</span>
+		{#if author || formattedDate}
+			<div class="mt-3 flex items-center gap-3 text-slate-400 text-sm">
+				{#if author}
+					<span>{author}</span>
 				{/if}
-				{#if subtitle && formattedDate}
+				{#if author && formattedDate}
 					<span class="text-slate-300">·</span>
 				{/if}
 				{#if formattedDate}
-					<time class="text-sm">{formattedDate}</time>
+					<time>{formattedDate}</time>
 				{/if}
 			</div>
 		{/if}
