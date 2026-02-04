@@ -13,6 +13,13 @@ const FEATURED_IDS = [
 	'dHaIkEfJtuaw' // Death penalty
 ];
 
+// Hand-picked example questions for each score metric (high/low pairs)
+const SCORE_EXAMPLE_IDS = {
+	alignment: { high: 'VNQarv4RxrvJ', low: 'Z5gsiDJclSrr' },
+	consensus: { high: 'PZ5s0TcIaSL3', low: 'ruVIxAoxdomy' },
+	confidence: { high: 'PEN3oM2qtwoR', low: '0SHeshdseghj' }
+};
+
 // Hand-picked representative questions for each quadrant (diverse topics)
 const QUADRANT_QUESTION_IDS: Record<string, string> = {
 	'upper-right': 'eH4aluda0upg', // Same-sex relations (alignment 82, consensus 94)
@@ -38,7 +45,8 @@ export const load: PageServerLoad = async ({ platform }) => {
 			confidence: number;
 		}[],
 		categories: [] as string[],
-		quadrantQuestionIds: QUADRANT_QUESTION_IDS
+		quadrantQuestionIds: QUADRANT_QUESTION_IDS,
+		scoreExamples: SCORE_EXAMPLE_IDS
 	};
 
 	if (!platform?.env?.DB) return empty;
@@ -57,6 +65,11 @@ export const load: PageServerLoad = async ({ platform }) => {
 	// Also include quadrant representative questions
 	for (const id of Object.values(QUADRANT_QUESTION_IDS)) {
 		featuredSet.add(id);
+	}
+	// Also include score example questions
+	for (const pair of Object.values(SCORE_EXAMPLE_IDS)) {
+		featuredSet.add(pair.high);
+		featuredSet.add(pair.low);
 	}
 	for (const q of allQuestions) {
 		if (featuredSet.has(q.id)) featuredQuestions[q.id] = q;
@@ -77,6 +90,7 @@ export const load: PageServerLoad = async ({ platform }) => {
 		featuredQuestions,
 		questions: mapsData.questions,
 		categories: mapsData.categories,
-		quadrantQuestionIds: QUADRANT_QUESTION_IDS
+		quadrantQuestionIds: QUADRANT_QUESTION_IDS,
+		scoreExamples: SCORE_EXAMPLE_IDS
 	};
 };
