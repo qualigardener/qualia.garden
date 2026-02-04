@@ -26,15 +26,8 @@
 	<meta name="description" content="Essays exploring AI values, opinions, and how they compare to human survey data." />
 </svelte:head>
 
-<div class="min-h-screen bg-gradient-to-b from-slate-50 to-white">
-	<div class="bg-slate-900 py-12 sm:py-20 px-6">
-		<div class="max-w-3xl mx-auto">
-			<h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-tight">Blog</h1>
-			<p class="text-slate-400 mt-4 text-lg">Essays on AI values and opinions.</p>
-		</div>
-	</div>
-
-	<main class="py-12 sm:py-16">
+<div class="min-h-screen">
+	<main class="pt-10 sm:pt-14 pb-12 sm:pb-16">
 		<div class="max-w-3xl mx-auto px-6">
 			{#each data.posts as post (post.slug)}
 				{@const ListingComponent = getListingComponent(post.slug)}
