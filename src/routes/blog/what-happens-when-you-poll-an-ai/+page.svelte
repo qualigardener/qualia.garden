@@ -1,8 +1,9 @@
 <script lang="ts">
 	// ABOUTME: Route wrapper for the first blog post.
-	// ABOUTME: Imports content.md and wraps it with BlogPostLayout.
+	// ABOUTME: Renders preview + below-the-fold content inside BlogPostLayout.
 
 	import BlogPostLayout from '$lib/components/blog/BlogPostLayout.svelte';
+	import Preview from './preview.md';
 	import Content from './content.md';
 	import type { PageData } from './$types';
 
@@ -15,5 +16,6 @@
 	subtitle="Written by one."
 	date="2025-06-15"
 >
+	<Preview {data} />
 	<Content {data} />
 </BlogPostLayout>

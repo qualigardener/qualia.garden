@@ -1,20 +1,20 @@
 <script lang="ts">
-	// ABOUTME: Blog index page with full inline post content.
-	// ABOUTME: Renders post content directly with truncation for long posts.
+	// ABOUTME: Blog index page with inline post previews.
+	// ABOUTME: Renders each post's preview.md content with a "Continue reading" link.
 
 	import Footer from '$lib/components/Footer.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	const contentModules = import.meta.glob('./*/content.md', { eager: true }) as Record<
+	const previewModules = import.meta.glob('./*/preview.md', { eager: true }) as Record<
 		string,
 		{ default: typeof import('svelte').SvelteComponent }
 	>;
 
-	function getContentComponent(slug: string) {
-		const key = `./${slug}/content.md`;
-		return contentModules[key]?.default;
+	function getPreviewComponent(slug: string) {
+		const key = `./${slug}/preview.md`;
+		return previewModules[key]?.default;
 	}
 </script>
 
@@ -34,7 +34,7 @@
 	<main class="py-12 sm:py-16">
 		<div class="max-w-3xl mx-auto px-6">
 			{#each data.posts as post (post.slug)}
-				{@const ContentComponent = getContentComponent(post.slug)}
+				{@const PreviewComponent = getPreviewComponent(post.slug)}
 				<article>
 					<header class="mb-8">
 						<a href="/blog/{post.slug}" class="group">
@@ -59,38 +59,23 @@
 						</div>
 					</header>
 
-					{#if ContentComponent}
-						<div class="relative">
-							<div class="prose max-h-[2000px] overflow-hidden">
-								<ContentComponent data={data.postData} />
-							</div>
-							<div
-								class="absolute bottom-0 left-0 right-0 h-48 bg-gradient-to-t from-slate-50 to-transparent pointer-events-none"
-							></div>
-							<div class="relative -mt-12 pt-4">
-								<a
-									href="/blog/{post.slug}"
-									class="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 font-medium transition-colors"
-								>
-									Continue reading
-									<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-										<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-									</svg>
-								</a>
-							</div>
+					{#if PreviewComponent}
+						<div class="prose">
+							<PreviewComponent data={data.postData} />
 						</div>
 					{:else}
 						<p class="text-slate-600 leading-relaxed">{post.description}</p>
-						<a
-							href="/blog/{post.slug}"
-							class="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 font-medium transition-colors mt-4"
-						>
-							Read more
-							<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-								<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-							</svg>
-						</a>
 					{/if}
+
+					<a
+						href="/blog/{post.slug}"
+						class="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 font-medium transition-colors mt-8"
+					>
+						Continue reading
+						<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+							<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+						</svg>
+					</a>
 				</article>
 
 				{#if data.posts.indexOf(post) < data.posts.length - 1}

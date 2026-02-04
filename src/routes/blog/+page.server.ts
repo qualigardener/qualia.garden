@@ -1,13 +1,11 @@
 // ABOUTME: Blog listing page server loader.
-// ABOUTME: Loads post metadata and chart data needed for inline post content rendering.
+// ABOUTME: Loads post metadata and preview data (only what preview.md components need).
 
 import { getSortedPosts } from '$lib/blog/posts';
 import { loadQuestionsWithStats, type QuestionWithStats } from '$lib/db/question-stats';
 import { loadMapsData } from '$lib/db/maps-data';
 
-// All featured question IDs used across post content
-const FEATURED_IDS = ['mp1RnsSZtkgy', '0bQ8mFEjcmsE', '4Qx9Qw0869b6', 'dHaIkEfJtuaw'];
-
+// Only IDs needed by preview components (ScoreExplainer + EpistemologicalMap)
 const SCORE_EXAMPLE_IDS = {
 	alignment: { high: 'VNQarv4RxrvJ', low: 'Z5gsiDJclSrr' },
 	consensus: { high: 'PZ5s0TcIaSL3', low: 'ruVIxAoxdomy' },
@@ -49,7 +47,8 @@ export async function load({ platform }: { platform: App.Platform | undefined })
 	const allQuestions = await loadQuestionsWithStats(db, { status: 'published' });
 	const mapsData = await loadMapsData(db);
 
-	const featuredSet = new Set<string>(FEATURED_IDS);
+	// Only collect featured questions needed by preview components
+	const featuredSet = new Set<string>();
 	for (const id of Object.values(QUADRANT_QUESTION_IDS)) featuredSet.add(id);
 	for (const pair of Object.values(SCORE_EXAMPLE_IDS)) {
 		featuredSet.add(pair.high);
