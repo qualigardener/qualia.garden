@@ -2,3 +2,23 @@
 /* ABOUTME: Imported by root layout to apply styles site-wide. */
 
 @import 'tailwindcss';
+
+.prose > p {
+	@apply text-slate-600 leading-relaxed mb-4;
+}
+
+.prose > h2 {
+	@apply text-2xl font-bold text-slate-900 mb-4 mt-8;
+}
+
+.prose > p strong {
+	@apply font-semibold text-slate-900;
+}
+
+.prose > p em {
+	@apply italic;
+}
+
+.prose > p a {
+	@apply text-blue-600 hover:text-blue-800 underline;
+}
