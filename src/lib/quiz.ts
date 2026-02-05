@@ -36,6 +36,7 @@ export interface CategoryScore {
 
 const LAPLACE_ALPHA = 1;
 const SCALE_FACTOR = 0.5;
+const LOG_LR_CLAMP = 1.0;
 const QUIZ_QUESTION_COUNT = 15;
 const CANDIDATE_POOL_SIZE = 30;
 
@@ -54,8 +55,9 @@ export function smoothedProbability(
 }
 
 /**
- * Compute log-likelihood ratio for a single answer.
+ * Compute log-likelihood ratio for a single answer, clamped to [-LOG_LR_CLAMP, LOG_LR_CLAMP].
  * Positive = more human-like, negative = more AI-like.
+ * Clamping prevents any single question from dominating the score.
  */
 export function logLikelihoodRatio(
 	humanDist: Record<string, number>,
@@ -65,7 +67,8 @@ export function logLikelihoodRatio(
 ): number {
 	const pHuman = smoothedProbability(humanDist, answerKey, optionCount);
 	const pAI = smoothedProbability(aiDist, answerKey, optionCount);
-	return Math.log(pHuman) - Math.log(pAI);
+	const raw = Math.log(pHuman) - Math.log(pAI);
+	return Math.max(-LOG_LR_CLAMP, Math.min(LOG_LR_CLAMP, raw));
 }
 
 /**

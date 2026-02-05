@@ -73,6 +73,16 @@ describe('logLikelihoodRatio', () => {
 		const lr = logLikelihoodRatio(dist, dist, '1', 2);
 		expect(lr).toBeCloseTo(0);
 	});
+
+	it('clamps extreme values to [-1, 1]', () => {
+		// Very skewed distributions would produce |logLR| >> 1 without clamping
+		const humanDist = { '1': 1000, '2': 1 };
+		const aiDist = { '1': 1, '2': 1000 };
+		const lr = logLikelihoodRatio(humanDist, aiDist, '1', 2);
+		expect(lr).toBe(1.0);
+		const lrNeg = logLikelihoodRatio(humanDist, aiDist, '2', 2);
+		expect(lrNeg).toBe(-1.0);
+	});
 });
 
 describe('sigmoid', () => {
