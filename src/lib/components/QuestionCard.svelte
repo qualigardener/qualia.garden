@@ -11,12 +11,14 @@
 		question,
 		tags = [],
 		showCategory = false,
-		showSource = false
+		showSource = false,
+		userAnswer
 	} = $props<{
 		question: QuestionWithStats;
 		tags?: Tag[];
 		showCategory?: boolean;
 		showSource?: boolean;
+		userAnswer?: string;
 	}>();
 </script>
 
@@ -75,7 +77,12 @@
 	<!-- Butterfly Chart or Fallback -->
 	<div class="px-5 mb-3">
 		{#if question.modelCount > 0 && question.options.length > 0}
-			<ButterflyChart aiResults={question.aiResults} humanResults={question.humanResults} options={question.options} />
+			<ButterflyChart
+				aiResults={question.aiResults}
+				humanResults={question.humanResults}
+				options={question.options}
+				{userAnswer}
+			/>
 		{:else if question.modelCount > 0}
 			<div class="text-xs text-slate-400 py-2 text-center">Results available on detail page</div>
 		{:else}

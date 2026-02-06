@@ -9,11 +9,13 @@
 		computeModelMatches,
 		computeCategoryScores,
 		getQuizScoreLabel,
+		quizQuestionToStats,
 		type QuizQuestion,
 		type QuizAnswer
 	} from '$lib/quiz';
+	import QuestionCard from '$lib/components/QuestionCard.svelte';
 
-	const TARGET_ANSWERS = 15;
+	const TARGET_ANSWERS = 10;
 	const POOL_SIZE = 30;
 
 	let { data } = $props();
@@ -22,7 +24,6 @@
 	let quizQuestions = $state<QuizQuestion[]>([]);
 	let answers = $state<QuizAnswer[]>([]);
 	let currentIndex = $state(0);
-	let showAnswers = $state(false);
 
 	const currentQuestion = $derived(quizQuestions[currentIndex]);
 	const hasMoreQuestions = $derived(currentIndex < quizQuestions.length);
@@ -30,12 +31,12 @@
 	const scoreLabel = $derived(getQuizScoreLabel(score));
 	const modelMatches = $derived(computeModelMatches(answers, quizQuestions));
 	const categoryScores = $derived(computeCategoryScores(answers, quizQuestions));
+	const answerMap = $derived(new Map(answers.map((a) => [a.questionId, a.answer])));
 
 	function startQuiz() {
 		quizQuestions = selectQuizQuestions(data.questions, POOL_SIZE, POOL_SIZE);
 		answers = [];
 		currentIndex = 0;
-		showAnswers = false;
 		quizState = 'answering';
 	}
 
@@ -191,96 +192,48 @@
 				</div>
 			{/if}
 
-			<!-- Category scores -->
-			{#if categoryScores.length > 0}
-				<div class="bg-white rounded-xl border border-slate-200 p-6 mb-6">
-					<h2 class="text-lg font-semibold text-slate-900 mb-4">By Category</h2>
-					<div class="space-y-4">
-						{#each categoryScores as cat (cat.category)}
-							<div>
-								<div class="flex items-center justify-between mb-1">
-									<span class="text-sm font-medium text-slate-700">{cat.category}</span>
-									<span class="text-sm text-slate-500">{Math.round(cat.score)}</span>
-								</div>
-								<div class="h-2 bg-slate-100 rounded-full overflow-hidden">
-									<div
-										class="h-full rounded-full bg-gradient-to-r from-blue-400 to-emerald-400 transition-all duration-300"
-										style="width: {cat.score}%"
-									></div>
-								</div>
+			<!-- Questions by category -->
+			{#each categoryScores as cat (cat.category)}
+				{@const catQuestions = answers
+					.filter((a) => a.category === cat.category)
+					.map((a) => quizQuestions.find((q) => q.id === a.questionId))
+					.filter((q) => q != null)}
+				<div class="mb-6">
+					<div class="flex items-center justify-between mb-3 px-1">
+						<h2 class="text-sm font-semibold text-slate-700">{cat.category}</h2>
+						<div class="flex items-center gap-2">
+							<div class="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+								<div
+									class="h-full rounded-full bg-gradient-to-r from-blue-400 to-emerald-400"
+									style="width: {cat.score}%"
+								></div>
 							</div>
+							<span class="text-xs text-slate-500">{Math.round(cat.score)}</span>
+						</div>
+					</div>
+					<div class="space-y-3">
+						{#each catQuestions as question (question.id)}
+							<QuestionCard question={quizQuestionToStats(question)} userAnswer={answerMap.get(question.id)} />
+						{/each}
+					</div>
+				</div>
+			{/each}
+
+			<!-- Uncategorized questions -->
+			{@const uncategorized = answers
+				.filter((a) => !a.category)
+				.map((a) => quizQuestions.find((q) => q.id === a.questionId))
+				.filter((q) => q != null)}
+			{#if uncategorized.length > 0}
+				<div class="mb-6">
+					<h2 class="text-sm font-semibold text-slate-700 mb-3 px-1">Other</h2>
+					<div class="space-y-3">
+						{#each uncategorized as question (question.id)}
+							<QuestionCard question={quizQuestionToStats(question)} userAnswer={answerMap.get(question.id)} />
 						{/each}
 					</div>
 				</div>
 			{/if}
-
-			<!-- Your Answers -->
-			<div class="bg-white rounded-xl border border-slate-200 mb-6 overflow-hidden">
-				<button
-					onclick={() => (showAnswers = !showAnswers)}
-					class="w-full flex items-center justify-between p-6 text-left hover:bg-slate-50 transition-colors duration-200"
-				>
-					<h2 class="text-lg font-semibold text-slate-900">Your Answers</h2>
-					<span class="text-slate-400 text-sm">{showAnswers ? 'Hide' : 'Show all'}</span>
-				</button>
-				{#if showAnswers}
-					<div class="border-t border-slate-100">
-						{#each answers as answer, answerIndex (answer.questionId)}
-							{@const question = quizQuestions.find((q) => q.id === answer.questionId)}
-							{#if question}
-								{@const humanTotal = Object.values(question.humanDistribution).reduce((a, b) => a + b, 0)}
-								{@const aiTotal = Object.values(question.aiDistribution).reduce((a, b) => a + b, 0)}
-								<div class="px-6 py-5{answerIndex > 0 ? ' border-t border-slate-100' : ''}">
-									<p class="text-sm font-medium text-slate-800 mb-3">{question.text}</p>
-									<div class="space-y-2">
-										{#each question.options as option, i (i)}
-											{@const key = String(i + 1)}
-											{@const isUserAnswer = answer.answer === key}
-											{@const humanPct =
-												humanTotal > 0 ? ((question.humanDistribution[key] || 0) / humanTotal) * 100 : 0}
-											{@const aiPct = aiTotal > 0 ? ((question.aiDistribution[key] || 0) / aiTotal) * 100 : 0}
-											<div class="flex items-center gap-3">
-												<div class="w-2 flex-shrink-0">
-													{#if isUserAnswer}
-														<div class="w-2 h-2 rounded-full bg-slate-800"></div>
-													{/if}
-												</div>
-												<div class="flex-1 min-w-0">
-													<div class="flex items-center justify-between mb-0.5">
-														<span
-															class="text-xs{isUserAnswer
-																? ' font-semibold text-slate-800'
-																: ' text-slate-600'} truncate pr-2">{option}</span
-														>
-													</div>
-													<div class="flex gap-1 items-center">
-														<div
-															class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"
-															title="Humans: {humanPct.toFixed(0)}%"
-														>
-															<div class="h-full bg-emerald-400 rounded-full" style="width: {humanPct}%"></div>
-														</div>
-														<div
-															class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"
-															title="AI: {aiPct.toFixed(0)}%"
-														>
-															<div class="h-full bg-blue-400 rounded-full" style="width: {aiPct}%"></div>
-														</div>
-													</div>
-												</div>
-											</div>
-										{/each}
-										<div class="flex gap-1 items-center ml-5">
-											<span class="flex-1 text-center text-[10px] text-emerald-500">Human</span>
-											<span class="flex-1 text-center text-[10px] text-blue-500">AI</span>
-										</div>
-									</div>
-								</div>
-							{/if}
-						{/each}
-					</div>
-				{/if}
-			</div>
 
 			<!-- Take again -->
 			<div class="text-center">

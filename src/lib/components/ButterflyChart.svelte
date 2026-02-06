@@ -11,11 +11,13 @@
 	let {
 		aiResults,
 		humanResults,
-		options
+		options,
+		userAnswer
 	}: {
 		aiResults: Result[];
 		humanResults: Result[];
 		options: string[];
+		userAnswer?: string;
 	} = $props();
 
 	const maxPct = $derived(Math.max(...aiResults.map((r) => r.percentage), ...humanResults.map((r) => r.percentage), 1));
@@ -40,6 +42,7 @@
 	<div class="shrink-0" style="width: {centerWidth}px"></div>
 	<div class="flex-1 text-left pl-1 font-medium text-emerald-600">Human</div>
 	<span class="w-9 shrink-0"></span>
+	{#if userAnswer}<span class="w-4 shrink-0"></span>{/if}
 </div>
 
 <!-- Chart rows -->
@@ -54,7 +57,8 @@
 		{@const isHumanTop =
 			optionKey === humanTopAnswer || option === humanResults.find((r) => r.percentage === humanMaxPct)?.label}
 		{@const isBothTop = isAiTop && isHumanTop}
-		<div class="flex items-center text-xs">
+		{@const isUserAnswer = userAnswer === optionKey}
+		<div class="flex items-center text-xs {isUserAnswer ? 'bg-amber-50 -mx-1 px-1 rounded' : ''}">
 			<span class="w-9 text-right tabular-nums shrink-0 {isAiTop ? 'text-blue-600 font-semibold' : 'text-slate-400'}">
 				{aiPct.toFixed(0)}%
 			</span>
@@ -82,6 +86,13 @@
 			<span class="w-9 tabular-nums shrink-0 {isHumanTop ? 'text-emerald-600 font-semibold' : 'text-slate-400'}">
 				{humanPct.toFixed(0)}%
 			</span>
+			{#if userAnswer}
+				<span class="w-4 shrink-0 text-center">
+					{#if isUserAnswer}
+						<span class="text-amber-500 text-[10px]" title="Your answer">●</span>
+					{/if}
+				</span>
+			{/if}
 		</div>
 	{/each}
 </div>

@@ -37,7 +37,7 @@ export interface CategoryScore {
 const LAPLACE_ALPHA = 1;
 const SCALE_FACTOR = 0.5;
 const LOG_LR_CLAMP = 1.0;
-const QUIZ_QUESTION_COUNT = 15;
+const QUIZ_QUESTION_COUNT = 10;
 const CANDIDATE_POOL_SIZE = 30;
 
 /**
@@ -197,4 +197,42 @@ export function getQuizScoreLabel(score: number): string {
 	if (score >= 40) return 'Balanced';
 	if (score >= 25) return 'Mostly AI';
 	return 'Very AI';
+}
+
+/**
+ * Convert a raw count distribution to AggregateResult[] with percentages.
+ */
+function distributionToResults(
+	dist: Record<string, number>,
+	options: string[]
+): Array<{ answer: string; label: string; count: number; percentage: number }> {
+	const total = Object.values(dist).reduce((a, b) => a + b, 0);
+	return options.map((label, i) => {
+		const key = String(i + 1);
+		const count = dist[key] || 0;
+		return { answer: key, label, count, percentage: total > 0 ? (count / total) * 100 : 0 };
+	});
+}
+
+/**
+ * Convert a QuizQuestion to a QuestionWithStats-compatible object for QuestionCard.
+ */
+export function quizQuestionToStats(q: QuizQuestion) {
+	return {
+		id: q.id,
+		text: q.text,
+		category: q.category,
+		responseType: q.responseType,
+		options: q.options,
+		sourceId: null,
+		sourceShortName: null,
+		aiResults: distributionToResults(q.aiDistribution, q.options),
+		humanResults: distributionToResults(q.humanDistribution, q.options),
+		humanSampleSize: Object.values(q.humanDistribution).reduce((a, b) => a + b, 0),
+		humanSimilarity: 100 - q.discriminativePower,
+		aiConsensus: null,
+		aiConfidence: null,
+		modelCount: q.modelAnswers.length,
+		createdAt: ''
+	};
 }
