@@ -2,6 +2,7 @@
 	// ABOUTME: Interactive quiz page "How Human Are Your Values?"
 	// ABOUTME: Users answer questions one at a time and see a live human/AI spectrum score.
 
+	import { fade } from 'svelte/transition';
 	import {
 		selectQuizQuestions,
 		computeRunningScore,
@@ -109,29 +110,31 @@
 			</div>
 
 			<!-- Question card -->
-			<div class="bg-white rounded-xl border border-slate-200 p-6">
-				<h2 class="text-lg font-medium text-slate-800 mb-5 leading-relaxed">{currentQuestion.text}</h2>
+			{#key currentIndex}
+				<div class="bg-white rounded-xl border border-slate-200 p-6" in:fade={{ duration: 150 }}>
+					<h2 class="text-lg font-medium text-slate-800 mb-5 leading-relaxed">{currentQuestion.text}</h2>
 
-				<div class="space-y-2">
-					{#each currentQuestion.options as option, i (i)}
+					<div class="space-y-2">
+						{#each currentQuestion.options as option, i (i)}
+							<button
+								onclick={() => answerQuestion(String(i + 1))}
+								class="w-full text-left rounded-lg border border-slate-200 py-3 px-4 text-sm text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 active:bg-emerald-100 transition-all duration-150"
+							>
+								{option}
+							</button>
+						{/each}
+					</div>
+
+					<div class="mt-4 flex justify-end">
 						<button
-							onclick={() => answerQuestion(String(i + 1))}
-							class="w-full text-left rounded-lg border border-slate-200 py-3 px-4 text-sm text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 active:bg-emerald-100 transition-all duration-150"
+							onclick={skipQuestion}
+							class="text-sm text-slate-400 hover:text-slate-600 transition-colors duration-150"
 						>
-							{option}
+							Skip
 						</button>
-					{/each}
+					</div>
 				</div>
-
-				<div class="mt-4 flex justify-end">
-					<button
-						onclick={skipQuestion}
-						class="text-sm text-slate-400 hover:text-slate-600 transition-colors duration-150"
-					>
-						Skip
-					</button>
-				</div>
-			</div>
+			{/key}
 		{:else if quizState === 'results' || (quizState === 'answering' && !hasMoreQuestions)}
 			<!-- Score display -->
 			<div class="bg-white rounded-xl border border-slate-200 p-8 text-center mb-6">
