@@ -89,19 +89,18 @@
 				<h1 class="text-3xl font-bold text-slate-900 mb-3">How Human Are Your Values?</h1>
 				<p class="text-slate-500 text-sm mb-8">10 questions. About 2 minutes.</p>
 				<p class="text-slate-600 leading-relaxed mb-4">
-					We polled dozens of AI models on questions from the World Values Survey &mdash; the same questions asked of
-					hundreds of thousands of people across the globe.
+					We polled dozens of AI models on questions about values, ethics, and society &mdash; the same questions asked
+					of hundreds of thousands of people worldwide.
 				</p>
 				<p class="text-slate-600 leading-relaxed mb-8">
-					Take the quiz to see how your answers compare to both humans and AI, and find out which model thinks most like
-					you.
+					See how your answers compare to both humans and AI, and find out which model thinks most like you.
 				</p>
 				{#if data.questions.length < 5}
 					<p class="text-slate-500 text-sm">Not enough questions available.</p>
 				{:else}
 					<button
 						onclick={startQuiz}
-						class="bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg px-8 py-3 transition-colors duration-200"
+						class="bg-violet-600 hover:bg-violet-700 text-white font-medium rounded-lg px-8 py-3 transition-colors duration-200"
 					>
 						Start Quiz
 					</button>
@@ -223,7 +222,7 @@
 										<p class="text-sm font-medium text-slate-800">{topMatch.modelName}</p>
 										<p class="text-xs text-slate-500">{topMatch.modelFamily}</p>
 									</div>
-									<span class="text-lg font-bold text-purple-600">{topMatch.agreementRate}%</span>
+									<span class="text-lg font-bold text-violet-600">{topMatch.agreementRate}%</span>
 								</div>
 								{#if modelMatches.length > 1}
 									<div class="border-t border-slate-100 pt-2 mt-2 space-y-1">
@@ -241,7 +240,7 @@
 						<!-- Take again -->
 						<button
 							onclick={retakeQuiz}
-							class="w-full bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg px-6 py-2.5 transition-colors duration-200 text-sm"
+							class="w-full bg-violet-600 hover:bg-violet-700 text-white font-medium rounded-lg px-6 py-2.5 transition-colors duration-200 text-sm"
 						>
 							Take Again
 						</button>

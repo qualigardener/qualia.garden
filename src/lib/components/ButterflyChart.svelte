@@ -58,7 +58,7 @@
 		{@const isBothTop = isAiTop && isHumanTop}
 		{@const isUserAnswer = userAnswer === optionKey}
 		<div
-			class="flex items-center text-xs {isUserAnswer ? 'bg-purple-50 border border-purple-300 -mx-1 px-1 rounded' : ''}"
+			class="flex items-center text-xs {isUserAnswer ? 'bg-violet-50 border border-violet-300 -mx-1 px-1 rounded' : ''}"
 		>
 			<span class="w-9 text-right tabular-nums shrink-0 {isAiTop ? 'text-blue-600 font-semibold' : 'text-slate-400'}">
 				{aiPct.toFixed(0)}%
