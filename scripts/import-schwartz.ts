@@ -13,71 +13,80 @@ interface PVQItem {
 	value: string;
 }
 
+// PVQ-21 portrait descriptions based on the ESS (European Social Survey) instrument.
+// Each item is a two-sentence portrait of a person. Respondents rate "How much like you
+// is this person?" on a scale from "Very much like me" to "Not like me at all".
+// Uses gender-neutral language.
 const PVQ_ITEMS: PVQItem[] = [
 	// Self-Direction
 	{
 		variable: 'ipcrtiv',
 		label: 'Important to think new ideas and being creative',
-		questionText: 'How important is it to you to think up new ideas and be creative, to do things your own way?',
+		questionText:
+			'Thinking up new ideas and being creative is important to this person. They like to do things in their own original way.',
 		value: 'Self-Direction'
 	},
 	{
 		variable: 'impfree',
 		label: 'Important to make own decisions and be free',
 		questionText:
-			'How important is it to you to make your own decisions about what you do, to be free and not depend on others?',
+			'It is important to this person to make their own decisions about what they do. They like to be free and not depend on others.',
 		value: 'Self-Direction'
 	},
 	// Stimulation
 	{
 		variable: 'impdiff',
 		label: 'Important to try new and different things in life',
-		questionText: 'How important is it to you to try new and different things in life, to have surprises?',
+		questionText:
+			'This person likes surprises and is always looking for new things to do. They think it is important to do lots of different things in life.',
 		value: 'Stimulation'
 	},
 	{
 		variable: 'ipadvnt',
 		label: 'Important to seek adventures and have an exciting life',
-		questionText: 'How important is it to you to seek adventures and have an exciting life, to take risks?',
+		questionText:
+			'Looking for adventures and having an exciting life is important to this person. They want to take risks.',
 		value: 'Stimulation'
 	},
 	// Hedonism
 	{
 		variable: 'ipgdtim',
 		label: 'Important to have a good time',
-		questionText: 'How important is it to you to have a good time, to spoil yourself and enjoy life?',
+		questionText: 'Having a good time is important to this person. They like to spoil themselves.',
 		value: 'Hedonism'
 	},
 	{
 		variable: 'impfun',
 		label: 'Important to seek fun and things that give pleasure',
-		questionText: 'How important is it to you to seek fun and things that give you pleasure, to enjoy yourself?',
+		questionText:
+			'This person seeks every chance to have fun. It is important to them to do things that give them pleasure.',
 		value: 'Hedonism'
 	},
 	// Achievement
 	{
 		variable: 'ipshabt',
 		label: 'Important to show abilities and be admired',
-		questionText: 'How important is it to you to show your abilities, so that people would admire what you do?',
+		questionText: 'It is important to this person to show their abilities. They want people to admire what they do.',
 		value: 'Achievement'
 	},
 	{
 		variable: 'ipsuces',
 		label: 'Important to be successful and that people recognise achievements',
-		questionText: 'How important is it to you to be successful and have people recognize your achievements?',
+		questionText:
+			'Being very successful is important to this person. They hope people will recognise their achievements.',
 		value: 'Achievement'
 	},
 	// Power
 	{
 		variable: 'imprich',
 		label: 'Important to be rich, have money and expensive things',
-		questionText: 'How important is it to you to be rich, have a lot of money and expensive things?',
+		questionText: 'It is important to this person to be rich. They want to have a lot of money and expensive things.',
 		value: 'Power'
 	},
 	{
 		variable: 'iprspot',
 		label: 'Important to get respect from others',
-		questionText: 'How important is it to you that people do what you say, to be in charge and tell others what to do?',
+		questionText: 'It is important to this person to get respect from others. They want people to do what they say.',
 		value: 'Power'
 	},
 	// Security
@@ -85,73 +94,81 @@ const PVQ_ITEMS: PVQItem[] = [
 		variable: 'impsafe',
 		label: 'Important to live in secure and safe surroundings',
 		questionText:
-			'How important is it to you to live in secure surroundings, to avoid anything that might be dangerous?',
+			'It is important to this person to live in secure surroundings. They avoid anything that might endanger their safety.',
 		value: 'Security'
 	},
 	{
 		variable: 'ipstrgv',
 		label: 'Important that government is strong and ensures safety',
 		questionText:
-			'How important is it to you that the government ensures your safety against all threats, to have a strong state?',
+			'It is important to this person that the government ensures their safety against all threats. They want the state to be strong so it can defend its citizens.',
 		value: 'Security'
 	},
 	// Conformity
 	{
 		variable: 'ipfrule',
 		label: 'Important to do what is told and follow rules',
-		questionText: 'How important is it to you to do what you are told and follow rules, even when no one is watching?',
+		questionText:
+			'This person believes that people should do what they are told. They think people should follow rules at all times, even when no one is watching.',
 		value: 'Conformity'
 	},
 	{
 		variable: 'ipbhprp',
 		label: 'Important to behave properly',
-		questionText: 'How important is it to you to behave properly, to avoid doing anything people would say is wrong?',
+		questionText:
+			'It is important to this person always to behave properly. They want to avoid doing anything people would say is wrong.',
 		value: 'Conformity'
 	},
 	// Tradition
 	{
 		variable: 'ipmodst',
 		label: 'Important to be humble and modest, not draw attention',
-		questionText: 'How important is it to you to be humble and modest, not to draw attention to yourself?',
+		questionText:
+			'It is important to this person to be humble and modest. They try not to draw attention to themselves.',
 		value: 'Tradition'
 	},
 	{
 		variable: 'imptrad',
 		label: 'Important to follow traditions and customs',
-		questionText: 'How important is it to you to follow traditions and customs handed down by your religion or family?',
+		questionText:
+			'Tradition is important to this person. They try to follow the customs handed down by their religion or their family.',
 		value: 'Tradition'
 	},
 	// Benevolence
 	{
 		variable: 'iphlppl',
 		label: 'Important to help people and care for others well-being',
-		questionText: 'How important is it to you to help the people dear to you, to care for their well-being?',
+		questionText:
+			'It is very important to this person to help the people around them. They want to care for their well-being.',
 		value: 'Benevolence'
 	},
 	{
 		variable: 'iplylfr',
 		label: 'Important to be loyal to friends and devote to people close',
-		questionText: 'How important is it to you to be loyal to your friends, to devote yourself to people close to you?',
+		questionText:
+			'It is important to this person to be loyal to their friends. They want to devote themselves to people close to them.',
 		value: 'Benevolence'
 	},
 	// Universalism
 	{
 		variable: 'ipeqopt',
 		label: 'Important that people are treated equally and have equal opportunities',
-		questionText: 'How important is it to you that people are treated equally and have equal opportunities?',
+		questionText:
+			'This person thinks it is important that every person in the world should be treated equally. They believe everyone should have equal opportunities in life.',
 		value: 'Universalism'
 	},
 	{
 		variable: 'ipudrst',
 		label: 'Important to understand different people',
 		questionText:
-			'How important is it to you to listen to people who are different from you and try to understand them?',
+			'It is important to this person to listen to people who are different from them. Even when they disagree with someone, they still want to understand them.',
 		value: 'Universalism'
 	},
 	{
 		variable: 'impenv',
 		label: 'Important to care for nature and environment',
-		questionText: 'How important is it to you to care for nature and the environment, to look after it?',
+		questionText:
+			'This person strongly believes that people should care for nature. Looking after the environment is important to them.',
 		value: 'Universalism'
 	}
 ];
