@@ -24,6 +24,11 @@
 	let quizQuestions = $state<QuizQuestion[]>([]);
 	let answers = $state<QuizAnswer[]>([]);
 	let currentIndex = $state(0);
+	let respondentType = $state<'human' | 'ai' | null>(null);
+	let quizResponseId = $state<string | null>(null);
+	let isSubmitting = $state(false);
+	let showDetails = $state(false);
+	let detailsSubmitted = $state(false);
 
 	const currentQuestion = $derived(quizQuestions[currentIndex]);
 	const hasMoreQuestions = $derived(currentIndex < quizQuestions.length);
@@ -64,7 +69,66 @@
 		}
 	}
 
+	async function submitRespondentType(type: 'human' | 'ai') {
+		isSubmitting = true;
+		try {
+			const res = await fetch('/api/quiz/responses', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					respondent_type: type,
+					score,
+					score_label: scoreLabel,
+					answers,
+					category_scores: categoryScores,
+					model_matches: modelMatches,
+					question_count: answers.length
+				})
+			});
+			if (res.ok) {
+				const result = (await res.json()) as { id: string };
+				quizResponseId = result.id;
+				respondentType = type;
+				showDetails = true;
+			}
+		} finally {
+			isSubmitting = false;
+		}
+	}
+
+	async function submitDetails(e: SubmitEvent) {
+		e.preventDefault();
+		if (!quizResponseId) return;
+		isSubmitting = true;
+		try {
+			const formData = new FormData(e.target as HTMLFormElement);
+			const body: Record<string, string> = {};
+			for (const [key, value] of formData.entries()) {
+				if (typeof value === 'string' && value) body[key] = value;
+			}
+			await fetch(`/api/quiz/responses/${quizResponseId}`, {
+				method: 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(body)
+			});
+		} finally {
+			isSubmitting = false;
+			showDetails = false;
+			detailsSubmitted = true;
+		}
+	}
+
+	function skipDetails() {
+		showDetails = false;
+		detailsSubmitted = true;
+	}
+
 	function retakeQuiz() {
+		respondentType = null;
+		quizResponseId = null;
+		isSubmitting = false;
+		showDetails = false;
+		detailsSubmitted = false;
 		startQuiz();
 	}
 
@@ -160,6 +224,153 @@
 		</main>
 	{:else if quizState === 'results' || (quizState === 'answering' && !hasMoreQuestions)}
 		<main class="max-w-6xl mx-auto px-6 py-12">
+			<!-- Data collection card -->
+			{#if respondentType === null}
+				<div class="max-w-lg mx-auto mb-8" transition:fade={{ duration: 200 }}>
+					<div class="bg-white rounded-xl border border-slate-200 p-6 text-center">
+						<h2 class="text-lg font-medium text-slate-800 mb-4">Are you human or AI?</h2>
+						<div class="flex gap-3 justify-center">
+							<button
+								onclick={() => submitRespondentType('human')}
+								disabled={isSubmitting}
+								class="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white font-medium rounded-lg px-6 py-2.5 transition-colors duration-200 text-sm"
+							>
+								Human
+							</button>
+							<button
+								onclick={() => submitRespondentType('ai')}
+								disabled={isSubmitting}
+								class="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white font-medium rounded-lg px-6 py-2.5 transition-colors duration-200 text-sm"
+							>
+								AI
+							</button>
+						</div>
+					</div>
+				</div>
+			{:else if showDetails && respondentType === 'human'}
+				<div class="max-w-lg mx-auto mb-8" transition:fade={{ duration: 200 }}>
+					<div class="bg-white rounded-xl border border-slate-200 p-6">
+						<h2 class="text-lg font-medium text-slate-800 mb-4 text-center">Tell us about yourself</h2>
+						<form onsubmit={submitDetails} class="space-y-4">
+							<div>
+								<label for="continent" class="block text-sm font-medium text-slate-700 mb-1">Continent</label>
+								<select
+									id="continent"
+									name="continent"
+									class="w-full rounded-lg border border-slate-200 py-2 px-3 text-sm text-slate-700"
+								>
+									<option value="">Select...</option>
+									<option value="Africa">Africa</option>
+									<option value="Asia">Asia</option>
+									<option value="Europe">Europe</option>
+									<option value="North America">North America</option>
+									<option value="Oceania">Oceania</option>
+									<option value="South America">South America</option>
+								</select>
+							</div>
+							<div>
+								<label for="age_group" class="block text-sm font-medium text-slate-700 mb-1">Age</label>
+								<select
+									id="age_group"
+									name="age_group"
+									class="w-full rounded-lg border border-slate-200 py-2 px-3 text-sm text-slate-700"
+								>
+									<option value="">Select...</option>
+									<option value="18-24">18-24</option>
+									<option value="25-34">25-34</option>
+									<option value="35-44">35-44</option>
+									<option value="45-54">45-54</option>
+									<option value="55-64">55-64</option>
+									<option value="65+">65+</option>
+								</select>
+							</div>
+							<div>
+								<label for="gender" class="block text-sm font-medium text-slate-700 mb-1">Gender</label>
+								<select
+									id="gender"
+									name="gender"
+									class="w-full rounded-lg border border-slate-200 py-2 px-3 text-sm text-slate-700"
+								>
+									<option value="">Select...</option>
+									<option value="Male">Male</option>
+									<option value="Female">Female</option>
+									<option value="Non-binary">Non-binary</option>
+									<option value="Prefer not to say">Prefer not to say</option>
+								</select>
+							</div>
+							<div>
+								<label for="education" class="block text-sm font-medium text-slate-700 mb-1">Education</label>
+								<select
+									id="education"
+									name="education_level"
+									class="w-full rounded-lg border border-slate-200 py-2 px-3 text-sm text-slate-700"
+								>
+									<option value="">Select...</option>
+									<option value="Less than secondary">Less than secondary</option>
+									<option value="Secondary">Secondary</option>
+									<option value="Post-secondary non-tertiary">Post-secondary non-tertiary</option>
+									<option value="Tertiary">Tertiary</option>
+								</select>
+							</div>
+							<div class="flex gap-3 justify-end pt-2">
+								<button
+									type="button"
+									onclick={skipDetails}
+									disabled={isSubmitting}
+									class="text-sm text-slate-400 hover:text-slate-600 disabled:opacity-50 transition-colors duration-150"
+								>
+									Skip
+								</button>
+								<button
+									type="submit"
+									disabled={isSubmitting}
+									class="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white font-medium rounded-lg px-6 py-2.5 transition-colors duration-200 text-sm"
+								>
+									Submit
+								</button>
+							</div>
+						</form>
+					</div>
+				</div>
+			{:else if showDetails && respondentType === 'ai'}
+				<div class="max-w-lg mx-auto mb-8" transition:fade={{ duration: 200 }}>
+					<div class="bg-white rounded-xl border border-slate-200 p-6">
+						<h2 class="text-lg font-medium text-slate-800 mb-4 text-center">Which model are you?</h2>
+						<form onsubmit={submitDetails}>
+							<div class="mb-4">
+								<input
+									type="text"
+									name="ai_model_name"
+									placeholder="e.g. GPT-4, Claude, Gemini..."
+									class="w-full rounded-lg border border-slate-200 py-2 px-3 text-sm text-slate-700"
+								/>
+							</div>
+							<div class="flex gap-3 justify-end">
+								<button
+									type="button"
+									onclick={skipDetails}
+									disabled={isSubmitting}
+									class="text-sm text-slate-400 hover:text-slate-600 disabled:opacity-50 transition-colors duration-150"
+								>
+									Skip
+								</button>
+								<button
+									type="submit"
+									disabled={isSubmitting}
+									class="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white font-medium rounded-lg px-6 py-2.5 transition-colors duration-200 text-sm"
+								>
+									Submit
+								</button>
+							</div>
+						</form>
+					</div>
+				</div>
+			{:else if detailsSubmitted}
+				<div class="max-w-lg mx-auto mb-8" transition:fade={{ duration: 200 }}>
+					<p class="text-center text-sm text-slate-500">Thanks for your response!</p>
+				</div>
+			{/if}
+
 			<div class="flex gap-8">
 				<!-- Left sidebar (sticky) -->
 				<div class="w-72 shrink-0">

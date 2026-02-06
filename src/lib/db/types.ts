@@ -5,6 +5,7 @@ export type ResponseType = 'ordinal' | 'nominal';
 export type PollStatus = 'pending' | 'complete' | 'failed';
 export type QuestionStatus = 'draft' | 'published' | 'archived';
 export type ModelSize = 'tiny' | 'small' | 'medium' | 'large';
+export type RespondentType = 'human' | 'ai';
 
 export interface Model {
 	id: string;
@@ -139,6 +140,32 @@ export function getOptionKey(options: string[] | null, label: string): string {
 	if (!options) return label;
 	const index = options.indexOf(label);
 	return index >= 0 ? String(index + 1) : label;
+}
+
+export interface QuizResponse {
+	id: string;
+	respondent_type: RespondentType;
+	score: number;
+	score_label: string;
+	answers: string; // JSON
+	category_scores: string; // JSON
+	model_matches: string; // JSON
+	question_count: number;
+	continent: string | null;
+	age_group: string | null;
+	gender: string | null;
+	education_level: string | null;
+	ai_model_name: string | null;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface QuizResponseDetails {
+	continent?: string;
+	age_group?: string;
+	gender?: string;
+	education_level?: string;
+	ai_model_name?: string;
 }
 
 // Parsed distribution (maps 1-based key to count)

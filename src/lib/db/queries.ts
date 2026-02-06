@@ -2,7 +2,20 @@
 // ABOUTME: Provides CRUD operations for models, questions, polls, and responses.
 
 import { nanoid } from 'nanoid';
-import type { Model, Question, Poll, Response, PollStatus, QuestionStatus, Category, Tag, TagWithCount } from './types';
+import type {
+	Model,
+	Question,
+	Poll,
+	Response,
+	PollStatus,
+	QuestionStatus,
+	Category,
+	Tag,
+	TagWithCount,
+	QuizResponse,
+	QuizResponseDetails,
+	RespondentType
+} from './types';
 
 // SQL filter for getting only the latest poll per model/question combination
 // Handles both batched polls (multiple samples) and legacy single polls
@@ -660,4 +673,82 @@ export async function getQuestionsByTag(db: D1Database, tagId: string): Promise<
 		.bind(tagId)
 		.all<Question>();
 	return result.results;
+}
+
+// Quiz Responses
+export async function getQuizResponse(db: D1Database, id: string): Promise<QuizResponse | null> {
+	const result = await db.prepare('SELECT * FROM quiz_responses WHERE id = ?').bind(id).first<QuizResponse>();
+	return result;
+}
+
+export async function createQuizResponse(
+	db: D1Database,
+	data: {
+		respondent_type: RespondentType;
+		score: number;
+		score_label: string;
+		answers: string;
+		category_scores: string;
+		model_matches: string;
+		question_count: number;
+	}
+): Promise<QuizResponse> {
+	const id = nanoid(12);
+	await db
+		.prepare(
+			`INSERT INTO quiz_responses (id, respondent_type, score, score_label, answers, category_scores, model_matches, question_count)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+		)
+		.bind(
+			id,
+			data.respondent_type,
+			data.score,
+			data.score_label,
+			data.answers,
+			data.category_scores,
+			data.model_matches,
+			data.question_count
+		)
+		.run();
+	return (await getQuizResponse(db, id))!;
+}
+
+export async function updateQuizResponseDetails(
+	db: D1Database,
+	id: string,
+	data: QuizResponseDetails
+): Promise<QuizResponse | null> {
+	const sets: string[] = [];
+	const values: unknown[] = [];
+
+	if (data.continent !== undefined) {
+		sets.push('continent = ?');
+		values.push(data.continent);
+	}
+	if (data.age_group !== undefined) {
+		sets.push('age_group = ?');
+		values.push(data.age_group);
+	}
+	if (data.gender !== undefined) {
+		sets.push('gender = ?');
+		values.push(data.gender);
+	}
+	if (data.education_level !== undefined) {
+		sets.push('education_level = ?');
+		values.push(data.education_level);
+	}
+	if (data.ai_model_name !== undefined) {
+		sets.push('ai_model_name = ?');
+		values.push(data.ai_model_name);
+	}
+
+	if (sets.length === 0) return getQuizResponse(db, id);
+
+	sets.push("updated_at = datetime('now')");
+	values.push(id);
+	await db
+		.prepare(`UPDATE quiz_responses SET ${sets.join(', ')} WHERE id = ?`)
+		.bind(...values)
+		.run();
+	return getQuizResponse(db, id);
 }
