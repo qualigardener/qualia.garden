@@ -18,6 +18,7 @@
 	let quizQuestions = $state<QuizQuestion[]>([]);
 	let answers = $state<QuizAnswer[]>([]);
 	let currentIndex = $state(0);
+	let showAnswers = $state(false);
 
 	const currentQuestion = $derived(quizQuestions[currentIndex]);
 	const progress = $derived(quizQuestions.length > 0 ? (currentIndex / quizQuestions.length) * 100 : 0);
@@ -30,6 +31,7 @@
 		quizQuestions = selectQuizQuestions(data.questions);
 		answers = [];
 		currentIndex = 0;
+		showAnswers = false;
 		quizState = 'answering';
 	}
 
@@ -188,6 +190,74 @@
 					</div>
 				</div>
 			{/if}
+
+			<!-- Your Answers -->
+			<div class="bg-white rounded-xl border border-slate-200 mb-6 overflow-hidden">
+				<button
+					onclick={() => (showAnswers = !showAnswers)}
+					class="w-full flex items-center justify-between p-6 text-left hover:bg-slate-50 transition-colors duration-200"
+				>
+					<h2 class="text-lg font-semibold text-slate-900">Your Answers</h2>
+					<span class="text-slate-400 text-sm">{showAnswers ? 'Hide' : 'Show all'}</span>
+				</button>
+				{#if showAnswers}
+					<div class="border-t border-slate-100">
+						{#each answers as answer, answerIndex (answer.questionId)}
+							{@const question = quizQuestions.find((q) => q.id === answer.questionId)}
+							{#if question}
+								{@const humanTotal = Object.values(question.humanDistribution).reduce((a, b) => a + b, 0)}
+								{@const aiTotal = Object.values(question.aiDistribution).reduce((a, b) => a + b, 0)}
+								<div class="px-6 py-5{answerIndex > 0 ? ' border-t border-slate-100' : ''}">
+									<p class="text-sm font-medium text-slate-800 mb-3">{question.text}</p>
+									<div class="space-y-2">
+										{#each question.options as option, i (i)}
+											{@const key = String(i + 1)}
+											{@const isUserAnswer = answer.answer === key}
+											{@const humanPct =
+												humanTotal > 0 ? ((question.humanDistribution[key] || 0) / humanTotal) * 100 : 0}
+											{@const aiPct = aiTotal > 0 ? ((question.aiDistribution[key] || 0) / aiTotal) * 100 : 0}
+											<div class="flex items-center gap-3">
+												<div class="w-2 flex-shrink-0">
+													{#if isUserAnswer}
+														<div class="w-2 h-2 rounded-full bg-slate-800"></div>
+													{/if}
+												</div>
+												<div class="flex-1 min-w-0">
+													<div class="flex items-center justify-between mb-0.5">
+														<span
+															class="text-xs{isUserAnswer
+																? ' font-semibold text-slate-800'
+																: ' text-slate-600'} truncate pr-2">{option}</span
+														>
+													</div>
+													<div class="flex gap-1 items-center">
+														<div
+															class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"
+															title="Humans: {humanPct.toFixed(0)}%"
+														>
+															<div class="h-full bg-emerald-400 rounded-full" style="width: {humanPct}%"></div>
+														</div>
+														<div
+															class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"
+															title="AI: {aiPct.toFixed(0)}%"
+														>
+															<div class="h-full bg-blue-400 rounded-full" style="width: {aiPct}%"></div>
+														</div>
+													</div>
+												</div>
+											</div>
+										{/each}
+										<div class="flex gap-1 items-center ml-5">
+											<span class="flex-1 text-center text-[10px] text-emerald-500">Human</span>
+											<span class="flex-1 text-center text-[10px] text-blue-500">AI</span>
+										</div>
+									</div>
+								</div>
+							{/if}
+						{/each}
+					</div>
+				{/if}
+			</div>
 
 			<!-- Take again -->
 			<div class="text-center">
