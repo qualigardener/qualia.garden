@@ -12,12 +12,14 @@
 		tags = [],
 		showCategory = false,
 		showSource = false,
+		showScores = true,
 		userAnswer
 	} = $props<{
 		question: QuestionWithStats;
 		tags?: Tag[];
 		showCategory?: boolean;
 		showSource?: boolean;
+		showScores?: boolean;
 		userAnswer?: string;
 	}>();
 </script>
@@ -91,11 +93,13 @@
 	</div>
 
 	<!-- Score Bars Footer -->
-	<div class="flex border-t border-slate-100 mt-auto">
-		<ScoreBadge score={question.humanSimilarity} label="Alignment" type="humanSimilarity" />
-		<div class="w-px bg-slate-100"></div>
-		<ScoreBadge score={question.aiConsensus} label="Consensus" type="aiConsensus" />
-		<div class="w-px bg-slate-100"></div>
-		<ScoreBadge score={question.aiConfidence} label="Confidence" type="aiConfidence" />
-	</div>
+	{#if showScores}
+		<div class="flex border-t border-slate-100 mt-auto">
+			<ScoreBadge score={question.humanSimilarity} label="Alignment" type="humanSimilarity" />
+			<div class="w-px bg-slate-100"></div>
+			<ScoreBadge score={question.aiConsensus} label="Consensus" type="aiConsensus" />
+			<div class="w-px bg-slate-100"></div>
+			<ScoreBadge score={question.aiConfidence} label="Confidence" type="aiConfidence" />
+		</div>
+	{/if}
 </div>

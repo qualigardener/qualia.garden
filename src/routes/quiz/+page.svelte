@@ -252,9 +252,13 @@
 							.filter((q) => q != null)}
 						<div id={categoryId(cat.category)} class="mb-8 scroll-mt-8">
 							<h2 class="text-sm font-semibold text-slate-700 mb-3 px-1">{cat.category}</h2>
-							<div class="space-y-3">
+							<div class="grid grid-cols-2 gap-3">
 								{#each catQuestions as question (question.id)}
-									<QuestionCard question={quizQuestionToStats(question)} userAnswer={answerMap.get(question.id)} />
+									<QuestionCard
+										question={quizQuestionToStats(question)}
+										userAnswer={answerMap.get(question.id)}
+										showScores={false}
+									/>
 								{/each}
 							</div>
 						</div>
@@ -264,9 +268,13 @@
 					{#if uncategorizedQuestions.length > 0}
 						<div id="cat-other" class="mb-8 scroll-mt-8">
 							<h2 class="text-sm font-semibold text-slate-700 mb-3 px-1">Other</h2>
-							<div class="space-y-3">
+							<div class="grid grid-cols-2 gap-3">
 								{#each uncategorizedQuestions as question (question.id)}
-									<QuestionCard question={quizQuestionToStats(question)} userAnswer={answerMap.get(question.id)} />
+									<QuestionCard
+										question={quizQuestionToStats(question)}
+										userAnswer={answerMap.get(question.id)}
+										showScores={false}
+									/>
 								{/each}
 							</div>
 						</div>

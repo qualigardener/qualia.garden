@@ -42,7 +42,6 @@
 	<div class="shrink-0" style="width: {centerWidth}px"></div>
 	<div class="flex-1 text-left pl-1 font-medium text-emerald-600">Human</div>
 	<span class="w-9 shrink-0"></span>
-	{#if userAnswer}<span class="w-4 shrink-0"></span>{/if}
 </div>
 
 <!-- Chart rows -->
@@ -58,7 +57,7 @@
 			optionKey === humanTopAnswer || option === humanResults.find((r) => r.percentage === humanMaxPct)?.label}
 		{@const isBothTop = isAiTop && isHumanTop}
 		{@const isUserAnswer = userAnswer === optionKey}
-		<div class="flex items-center text-xs {isUserAnswer ? 'bg-amber-50 -mx-1 px-1 rounded' : ''}">
+		<div class="flex items-center text-xs {isUserAnswer ? 'bg-purple-50 -mx-1 px-1 rounded' : ''}">
 			<span class="w-9 text-right tabular-nums shrink-0 {isAiTop ? 'text-blue-600 font-semibold' : 'text-slate-400'}">
 				{aiPct.toFixed(0)}%
 			</span>
@@ -66,7 +65,27 @@
 				<div class="h-full bg-blue-500 rounded-l transition-all" style="width: {(aiPct / maxPct) * 100}%"></div>
 			</div>
 			<div class="text-center truncate px-1 shrink-0 text-[11px]" style="width: {centerWidth}px" title={option}>
-				{#if isBothTop}
+				{#if isUserAnswer && isBothTop}
+					<span
+						class="font-bold"
+						style="background: linear-gradient(90deg, #2563eb, #7c3aed, #10b981); -webkit-background-clip: text; background-clip: text; color: transparent;"
+						>{option}</span
+					>
+				{:else if isUserAnswer && isAiTop}
+					<span
+						class="font-bold"
+						style="background: linear-gradient(90deg, #2563eb, #7c3aed); -webkit-background-clip: text; background-clip: text; color: transparent;"
+						>{option}</span
+					>
+				{:else if isUserAnswer && isHumanTop}
+					<span
+						class="font-bold"
+						style="background: linear-gradient(90deg, #7c3aed, #10b981); -webkit-background-clip: text; background-clip: text; color: transparent;"
+						>{option}</span
+					>
+				{:else if isUserAnswer}
+					<span class="font-bold text-purple-700">{option}</span>
+				{:else if isBothTop}
 					<span
 						class="font-bold"
 						style="background: linear-gradient(90deg, #2563eb, #10b981); -webkit-background-clip: text; background-clip: text; color: transparent;"
@@ -86,13 +105,6 @@
 			<span class="w-9 tabular-nums shrink-0 {isHumanTop ? 'text-emerald-600 font-semibold' : 'text-slate-400'}">
 				{humanPct.toFixed(0)}%
 			</span>
-			{#if userAnswer}
-				<span class="w-4 shrink-0 text-center">
-					{#if isUserAnswer}
-						<span class="text-amber-500 text-[10px]" title="Your answer">●</span>
-					{/if}
-				</span>
-			{/if}
 		</div>
 	{/each}
 </div>
