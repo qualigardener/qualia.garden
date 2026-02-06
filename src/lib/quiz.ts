@@ -7,6 +7,8 @@ export interface QuizQuestion {
 	options: string[];
 	responseType: string;
 	category: string | null;
+	sourceId: string | null;
+	sourceShortName: string | null;
 	humanDistribution: Record<string, number>;
 	aiDistribution: Record<string, number>;
 	discriminativePower: number;
@@ -224,8 +226,8 @@ export function quizQuestionToStats(q: QuizQuestion) {
 		category: q.category,
 		responseType: q.responseType,
 		options: q.options,
-		sourceId: null,
-		sourceShortName: null,
+		sourceId: q.sourceId,
+		sourceShortName: q.sourceShortName,
 		aiResults: distributionToResults(q.aiDistribution, q.options),
 		humanResults: distributionToResults(q.humanDistribution, q.options),
 		humanSampleSize: Object.values(q.humanDistribution).reduce((a, b) => a + b, 0),

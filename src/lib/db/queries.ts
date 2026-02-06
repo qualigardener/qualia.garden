@@ -684,13 +684,13 @@ export async function getQuizResponse(db: D1Database, id: string): Promise<QuizR
 export async function createQuizResponse(
 	db: D1Database,
 	data: {
-		respondent_type: RespondentType;
-		score: number;
-		score_label: string;
 		answers: string;
-		category_scores: string;
-		model_matches: string;
 		question_count: number;
+		respondent_type?: RespondentType;
+		score?: number;
+		score_label?: string;
+		category_scores?: string;
+		model_matches?: string;
 	}
 ): Promise<QuizResponse> {
 	const id = nanoid(12);
@@ -701,16 +701,61 @@ export async function createQuizResponse(
 		)
 		.bind(
 			id,
-			data.respondent_type,
-			data.score,
-			data.score_label,
+			data.respondent_type ?? null,
+			data.score ?? null,
+			data.score_label ?? null,
 			data.answers,
-			data.category_scores,
-			data.model_matches,
+			data.category_scores ?? null,
+			data.model_matches ?? null,
 			data.question_count
 		)
 		.run();
 	return (await getQuizResponse(db, id))!;
+}
+
+export async function updateQuizResponseAnswers(
+	db: D1Database,
+	id: string,
+	data: {
+		answers: string;
+		question_count: number;
+		score?: number;
+		score_label?: string;
+		category_scores?: string;
+		model_matches?: string;
+		respondent_type?: RespondentType;
+	}
+): Promise<QuizResponse | null> {
+	const sets: string[] = ['answers = ?', 'question_count = ?', "updated_at = datetime('now')"];
+	const values: unknown[] = [data.answers, data.question_count];
+
+	if (data.score !== undefined) {
+		sets.push('score = ?');
+		values.push(data.score);
+	}
+	if (data.score_label !== undefined) {
+		sets.push('score_label = ?');
+		values.push(data.score_label);
+	}
+	if (data.category_scores !== undefined) {
+		sets.push('category_scores = ?');
+		values.push(data.category_scores);
+	}
+	if (data.model_matches !== undefined) {
+		sets.push('model_matches = ?');
+		values.push(data.model_matches);
+	}
+	if (data.respondent_type !== undefined) {
+		sets.push('respondent_type = ?');
+		values.push(data.respondent_type);
+	}
+
+	values.push(id);
+	await db
+		.prepare(`UPDATE quiz_responses SET ${sets.join(', ')} WHERE id = ?`)
+		.bind(...values)
+		.run();
+	return getQuizResponse(db, id);
 }
 
 export async function updateQuizResponseDetails(

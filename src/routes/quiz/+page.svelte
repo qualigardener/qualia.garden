@@ -1,6 +1,6 @@
 <script lang="ts">
 	// ABOUTME: Interactive quiz page "How Human Are Your Values?"
-	// ABOUTME: Users answer questions one at a time and see a live human/AI spectrum score.
+	// ABOUTME: Cookie-persisted sessions with continuous answering and live spectrum score.
 
 	import { fade } from 'svelte/transition';
 	import {
@@ -15,46 +15,93 @@
 	} from '$lib/quiz';
 	import QuestionCard from '$lib/components/QuestionCard.svelte';
 
-	const TARGET_ANSWERS = 10;
 	const POOL_SIZE = 30;
+	const MIN_ANSWERS_FOR_RESULTS = 10;
 
 	let { data } = $props();
 
-	let quizState = $state<'intro' | 'answering' | 'results'>('intro');
-	let quizQuestions = $state<QuizQuestion[]>([]);
-	let answers = $state<QuizAnswer[]>([]);
+	// Cumulative answers — initialized from cookie session if available
+	let allAnswers = $state<QuizAnswer[]>(data.savedAnswers ?? []);
+	let sessionId = $state<string | null>(data.sessionId ?? null);
+
+	// Determine initial state based on saved progress
+	let quizState = $state<'intro' | 'answering' | 'results'>(
+		allAnswers.length >= MIN_ANSWERS_FOR_RESULTS ? 'results' : allAnswers.length > 0 ? 'answering' : 'intro'
+	);
+
+	// Current answering pool (only unanswered questions)
+	let quizQuestions = $state<QuizQuestion[]>(allAnswers.length > 0 ? getUnansweredPool() : []);
 	let currentIndex = $state(0);
+
+	// Track whether user has seen results (to auto-show on first reaching 10, but not after)
+	let hasSeenResults = $state(allAnswers.length >= MIN_ANSWERS_FOR_RESULTS);
+
 	let respondentType = $state<'human' | 'ai' | null>(null);
-	let quizResponseId = $state<string | null>(null);
 	let isSubmitting = $state(false);
 	let showDetails = $state(false);
 	let detailsSubmitted = $state(false);
 
 	const currentQuestion = $derived(quizQuestions[currentIndex]);
 	const hasMoreQuestions = $derived(currentIndex < quizQuestions.length);
-	const score = $derived(computeRunningScore(answers, quizQuestions));
+	const score = $derived(computeRunningScore(allAnswers, data.questions));
 	const scoreLabel = $derived(getQuizScoreLabel(score));
-	const modelMatches = $derived(computeModelMatches(answers, quizQuestions));
-	const categoryScores = $derived(computeCategoryScores(answers, quizQuestions));
-	const answerMap = $derived(new Map(answers.map((a) => [a.questionId, a.answer])));
-	const uncategorizedQuestions = $derived(
-		answers
-			.filter((a) => !a.category)
-			.map((a) => quizQuestions.find((q) => q.id === a.questionId))
-			.filter((q) => q != null)
+	const modelMatches = $derived(computeModelMatches(allAnswers, data.questions));
+	const answerMap = $derived(new Map(allAnswers.map((a) => [a.questionId, a.answer])));
+	const answeredQuestions = $derived(
+		allAnswers.map((a) => data.questions.find((q) => q.id === a.questionId)).filter((q): q is QuizQuestion => q != null)
 	);
+	const canViewResults = $derived(allAnswers.length >= MIN_ANSWERS_FOR_RESULTS);
+	const allQuestionsAnswered = $derived(data.questions.length > 0 && allAnswers.length >= data.questions.length);
+
+	function getUnansweredPool(): QuizQuestion[] {
+		const answeredIds = new Set(allAnswers.map((a) => a.questionId));
+		const unanswered = data.questions.filter((q) => !answeredIds.has(q.id));
+		return selectQuizQuestions(unanswered, POOL_SIZE, POOL_SIZE);
+	}
 
 	function startQuiz() {
 		quizQuestions = selectQuizQuestions(data.questions, POOL_SIZE, POOL_SIZE);
-		answers = [];
 		currentIndex = 0;
 		quizState = 'answering';
 	}
 
+	function answerMoreQuestions() {
+		quizQuestions = getUnansweredPool();
+		currentIndex = 0;
+		if (quizQuestions.length > 0) {
+			quizState = 'answering';
+		}
+	}
+
 	function answerQuestion(answerKey: string) {
-		answers = [...answers, { questionId: currentQuestion.id, answer: answerKey, category: currentQuestion.category }];
-		if (answers.length >= TARGET_ANSWERS || currentIndex + 1 >= quizQuestions.length) {
+		const newAnswer: QuizAnswer = {
+			questionId: currentQuestion.id,
+			answer: answerKey,
+			category: currentQuestion.category
+		};
+		allAnswers = [...allAnswers, newAnswer];
+
+		// Fire-and-forget save
+		saveAnswers();
+
+		// Auto-show results on first reaching the threshold
+		if (!hasSeenResults && allAnswers.length >= MIN_ANSWERS_FOR_RESULTS) {
+			hasSeenResults = true;
 			quizState = 'results';
+			snapshotResults();
+			return;
+		}
+
+		if (currentIndex + 1 >= quizQuestions.length) {
+			// No more questions in current pool
+			const moreQuestions = getUnansweredPool();
+			if (moreQuestions.length > 0) {
+				quizQuestions = moreQuestions;
+				currentIndex = 0;
+			} else {
+				quizState = 'results';
+				snapshotResults();
+			}
 		} else {
 			currentIndex += 1;
 		}
@@ -62,34 +109,93 @@
 
 	function skipQuestion() {
 		if (currentIndex + 1 >= quizQuestions.length) {
-			// No more questions to show — go to results with what we have
-			quizState = 'results';
+			if (canViewResults) {
+				quizState = 'results';
+			} else {
+				const moreQuestions = getUnansweredPool();
+				if (moreQuestions.length > 0) {
+					quizQuestions = moreQuestions;
+					currentIndex = 0;
+				} else {
+					quizState = 'results';
+				}
+			}
 		} else {
 			currentIndex += 1;
 		}
 	}
 
+	function viewResults() {
+		hasSeenResults = true;
+		quizState = 'results';
+		snapshotResults();
+	}
+
+	// Chain saves sequentially so POST completes before any PUT
+	let saveChain: Promise<void> = Promise.resolve();
+
+	function saveAnswers() {
+		saveChain = saveChain.then(async () => {
+			try {
+				if (sessionId) {
+					fetch(`/api/quiz/responses/${sessionId}`, {
+						method: 'PUT',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ answers: allAnswers })
+					});
+				} else {
+					const res = await fetch('/api/quiz/responses', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ answers: allAnswers })
+					});
+					if (res.ok) {
+						const result = (await res.json()) as { id: string };
+						sessionId = result.id;
+					}
+				}
+			} catch {
+				// Silent fail — answers are still in local state
+			}
+		});
+	}
+
+	function snapshotResults() {
+		saveChain = saveChain.then(async () => {
+			if (!sessionId) return;
+			try {
+				fetch(`/api/quiz/responses/${sessionId}`, {
+					method: 'PUT',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						answers: allAnswers,
+						score,
+						score_label: scoreLabel,
+						category_scores: computeCategoryScores(allAnswers, data.questions),
+						model_matches: modelMatches
+					})
+				});
+			} catch {
+				// Silent fail
+			}
+		});
+	}
+
 	async function submitRespondentType(type: 'human' | 'ai') {
 		isSubmitting = true;
 		try {
-			const res = await fetch('/api/quiz/responses', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					respondent_type: type,
-					score,
-					score_label: scoreLabel,
-					answers,
-					category_scores: categoryScores,
-					model_matches: modelMatches,
-					question_count: answers.length
-				})
-			});
-			if (res.ok) {
-				const result = (await res.json()) as { id: string };
-				quizResponseId = result.id;
-				respondentType = type;
-				showDetails = true;
+			// Wait for any pending saves so sessionId is available
+			await saveChain;
+			if (sessionId) {
+				const res = await fetch(`/api/quiz/responses/${sessionId}`, {
+					method: 'PATCH',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ respondent_type: type })
+				});
+				if (res.ok) {
+					respondentType = type;
+					showDetails = true;
+				}
 			}
 		} finally {
 			isSubmitting = false;
@@ -98,7 +204,7 @@
 
 	async function submitDetails(e: SubmitEvent) {
 		e.preventDefault();
-		if (!quizResponseId) return;
+		if (!sessionId) return;
 		isSubmitting = true;
 		try {
 			const formData = new FormData(e.target as HTMLFormElement);
@@ -106,7 +212,7 @@
 			for (const [key, value] of formData.entries()) {
 				if (typeof value === 'string' && value) body[key] = value;
 			}
-			await fetch(`/api/quiz/responses/${quizResponseId}`, {
+			await fetch(`/api/quiz/responses/${sessionId}`, {
 				method: 'PATCH',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(body)
@@ -121,15 +227,6 @@
 	function skipDetails() {
 		showDetails = false;
 		detailsSubmitted = true;
-	}
-
-	function retakeQuiz() {
-		respondentType = null;
-		quizResponseId = null;
-		isSubmitting = false;
-		showDetails = false;
-		detailsSubmitted = false;
-		startQuiz();
 	}
 </script>
 
@@ -164,15 +261,15 @@
 		</main>
 	{:else if quizState === 'answering' && hasMoreQuestions}
 		<main class="max-w-2xl mx-auto px-6 py-12">
-			<!-- Spectrum bar — always visible at top -->
+			<!-- Spectrum bar -->
 			<div class="bg-white rounded-xl border border-slate-200 p-4 mb-6">
 				<div class="flex items-center justify-between text-xs mb-2">
 					<span class="font-medium text-blue-500">AI</span>
-					<span class="text-slate-400">{answers.length} of {TARGET_ANSWERS}</span>
+					<span class="text-slate-400">{allAnswers.length} answered</span>
 					<span class="font-medium text-emerald-500">Human</span>
 				</div>
 				<div class="relative h-3 rounded-full bg-gradient-to-r from-blue-400 to-emerald-400">
-					{#if answers.length > 0}
+					{#if allAnswers.length > 0}
 						<div
 							class="absolute top-1/2 -translate-y-1/2 w-5 h-5 bg-white rounded-full shadow-md border-2 border-slate-300 transition-all duration-500"
 							style="left: clamp(0%, calc({score}% - 10px), calc(100% - 20px))"
@@ -184,6 +281,16 @@
 						></div>
 					{/if}
 				</div>
+				{#if canViewResults}
+					<div class="mt-3 text-center">
+						<button
+							onclick={viewResults}
+							class="text-sm text-violet-600 hover:text-violet-700 font-medium transition-colors duration-150"
+						>
+							View Results
+						</button>
+					</div>
+				{/if}
 			</div>
 
 			<!-- Question card -->
@@ -238,12 +345,12 @@
 										style="left: clamp(0%, calc({score}% - 8px), calc(100% - 16px))"
 									></div>
 								</div>
-								<p class="text-[10px] text-slate-400 mt-1">Based on {answers.length} answers</p>
+								<p class="text-[10px] text-slate-400 mt-1">Based on {allAnswers.length} answers</p>
 							</div>
 						</div>
 
 						<!-- Data collection -->
-						{#if respondentType === null}
+						{#if respondentType === null && sessionId}
 							<div
 								class="bg-white rounded-xl border border-slate-200 p-4 text-center"
 								transition:fade={{ duration: 200 }}
@@ -411,63 +518,31 @@
 							</div>
 						{/if}
 
-						<!-- Take again -->
-						<button
-							onclick={retakeQuiz}
-							class="w-full bg-violet-600 hover:bg-violet-700 text-white font-medium rounded-lg px-6 py-2.5 transition-colors duration-200 text-sm"
-						>
-							Take Again
-						</button>
+						<!-- Answer more questions -->
+						{#if !allQuestionsAnswered}
+							<button
+								onclick={answerMoreQuestions}
+								class="w-full bg-violet-600 hover:bg-violet-700 text-white font-medium rounded-lg px-6 py-2.5 transition-colors duration-200 text-sm"
+							>
+								Answer more questions
+							</button>
+						{/if}
 					</div>
 				</div>
 
-				<!-- Right side: category cards -->
-				<div class="flex-1 min-w-0 space-y-4">
-					{#each categoryScores as cat (cat.category)}
-						{@const catQuestions = answers
-							.filter((a) => a.category === cat.category)
-							.map((a) => quizQuestions.find((q) => q.id === a.questionId))
-							.filter((q) => q != null)}
-						<div class="bg-white rounded-xl border border-slate-200 p-4">
-							<div class="flex items-center justify-between mb-3">
-								<h2 class="text-sm font-semibold text-slate-700">{cat.category}</h2>
-								<div class="flex items-center gap-2">
-									<div class="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-										<div
-											class="h-full rounded-full bg-gradient-to-r from-blue-400 to-emerald-400"
-											style="width: {cat.score}%"
-										></div>
-									</div>
-									<span class="text-xs text-slate-500 w-6 text-right">{Math.round(cat.score)}</span>
-								</div>
-							</div>
-							<div class="grid grid-cols-2 gap-3">
-								{#each catQuestions as question (question.id)}
-									<QuestionCard
-										question={quizQuestionToStats(question)}
-										userAnswer={answerMap.get(question.id)}
-										showScores={false}
-									/>
-								{/each}
-							</div>
-						</div>
-					{/each}
-
-					<!-- Uncategorized questions -->
-					{#if uncategorizedQuestions.length > 0}
-						<div class="bg-white rounded-xl border border-slate-200 p-4">
-							<h2 class="text-sm font-semibold text-slate-700 mb-3">Other</h2>
-							<div class="grid grid-cols-2 gap-3">
-								{#each uncategorizedQuestions as question (question.id)}
-									<QuestionCard
-										question={quizQuestionToStats(question)}
-										userAnswer={answerMap.get(question.id)}
-										showScores={false}
-									/>
-								{/each}
-							</div>
-						</div>
-					{/if}
+				<!-- Right side: flat question grid -->
+				<div class="flex-1 min-w-0">
+					<div class="grid grid-cols-2 gap-3">
+						{#each answeredQuestions as question (question.id)}
+							<QuestionCard
+								question={quizQuestionToStats(question)}
+								userAnswer={answerMap.get(question.id)}
+								showScores={false}
+								showCategory={true}
+								showSource={true}
+							/>
+						{/each}
+					</div>
 				</div>
 			</div>
 		</main>

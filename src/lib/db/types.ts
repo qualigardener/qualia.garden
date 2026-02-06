@@ -144,12 +144,12 @@ export function getOptionKey(options: string[] | null, label: string): string {
 
 export interface QuizResponse {
 	id: string;
-	respondent_type: RespondentType;
-	score: number;
-	score_label: string;
+	respondent_type: RespondentType | null;
+	score: number | null;
+	score_label: string | null;
 	answers: string; // JSON
-	category_scores: string; // JSON
-	model_matches: string; // JSON
+	category_scores: string | null; // JSON
+	model_matches: string | null; // JSON
 	question_count: number;
 	continent: string | null;
 	age_group: string | null;

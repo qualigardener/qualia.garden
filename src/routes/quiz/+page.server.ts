@@ -1,11 +1,11 @@
-// ABOUTME: Quiz page data loader.
-// ABOUTME: Loads published questions with human/AI distributions and per-model answers.
+// ABOUTME: Quiz page data loader with cookie-based session persistence.
+// ABOUTME: Loads published questions with human/AI distributions, per-model answers, and saved progress.
 
 import type { PageServerLoad } from './$types';
-import { getLatestPollFilter } from '$lib/db/queries';
+import { getLatestPollFilter, getQuizResponse } from '$lib/db/queries';
 import { normalizeDistributionKeys } from '$lib/alignment';
 import { computeMedian, computeMode } from '$lib/db/types';
-import type { QuizQuestion } from '$lib/quiz';
+import type { QuizQuestion, QuizAnswer } from '$lib/quiz';
 
 interface QuestionRow {
 	id: string;
@@ -13,6 +13,8 @@ interface QuestionRow {
 	category: string | null;
 	response_type: string;
 	options: string | null;
+	source_id: string | null;
+	source_short_name: string | null;
 }
 
 interface ResponseRow {
@@ -29,29 +31,45 @@ interface HumanDistRow {
 	distribution: string;
 }
 
-export const load: PageServerLoad = async ({ platform }) => {
+export const load: PageServerLoad = async ({ platform, cookies }) => {
 	if (!platform?.env?.DB) {
-		return { questions: [] as QuizQuestion[] };
+		return {
+			questions: [] as QuizQuestion[],
+			savedAnswers: null as QuizAnswer[] | null,
+			sessionId: null as string | null
+		};
 	}
 
 	const db = platform.env.DB;
 
-	// Get published questions, excluding PhilPapers (too academic) and child-rearing questions
+	// Check for existing session
+	let savedAnswers: QuizAnswer[] | null = null;
+	let sessionId: string | null = null;
+	const sessionCookie = cookies.get('quiz_session');
+	if (sessionCookie) {
+		const existing = await getQuizResponse(db, sessionCookie);
+		if (existing) {
+			sessionId = existing.id;
+			savedAnswers = JSON.parse(existing.answers) as QuizAnswer[];
+		}
+	}
+
+	// Get published questions with source info, excluding PhilPapers and child-rearing questions
 	const questionsResult = await db
 		.prepare(
-			`SELECT q.id, q.text, q.category, q.response_type, q.options
+			`SELECT q.id, q.text, q.category, q.response_type, q.options,
+				q.benchmark_source_id as source_id, bs.short_name as source_short_name
 			FROM questions q
+			LEFT JOIN benchmark_sources bs ON q.benchmark_source_id = bs.id
 			WHERE q.status = 'published'
-				AND q.benchmark_source_id NOT IN (
-					SELECT id FROM benchmark_sources WHERE short_name = 'PhilPapers'
-				)
+				AND (q.benchmark_source_id IS NULL OR bs.short_name != 'PhilPapers')
 				AND q.text NOT LIKE 'Is it especially important that children%'
 			ORDER BY q.created_at DESC`
 		)
 		.all<QuestionRow>();
 
 	const questions = questionsResult.results;
-	if (questions.length === 0) return { questions: [] as QuizQuestion[] };
+	if (questions.length === 0) return { questions: [] as QuizQuestion[], savedAnswers, sessionId };
 
 	// Get AI responses (latest batch per model per question) with model info
 	const responsesResult = await db
@@ -71,10 +89,9 @@ export const load: PageServerLoad = async ({ platform }) => {
 				AND r.parsed_answer IS NOT NULL
 				AND p.question_id IN (
 					SELECT q2.id FROM questions q2
+					LEFT JOIN benchmark_sources bs2 ON q2.benchmark_source_id = bs2.id
 					WHERE q2.status = 'published'
-						AND q2.benchmark_source_id NOT IN (
-							SELECT id FROM benchmark_sources WHERE short_name = 'PhilPapers'
-						)
+						AND (q2.benchmark_source_id IS NULL OR bs2.short_name != 'PhilPapers')
 						AND q2.text NOT LIKE 'Is it especially important that children%'
 				)
 				${getLatestPollFilter()}`
@@ -109,10 +126,9 @@ export const load: PageServerLoad = async ({ platform }) => {
 			FROM human_response_distributions
 			WHERE question_id IN (
 					SELECT q2.id FROM questions q2
+					LEFT JOIN benchmark_sources bs2 ON q2.benchmark_source_id = bs2.id
 					WHERE q2.status = 'published'
-						AND q2.benchmark_source_id NOT IN (
-							SELECT id FROM benchmark_sources WHERE short_name = 'PhilPapers'
-						)
+						AND (q2.benchmark_source_id IS NULL OR bs2.short_name != 'PhilPapers')
 						AND q2.text NOT LIKE 'Is it especially important that children%'
 				)
 				AND continent IS NULL
@@ -158,7 +174,6 @@ export const load: PageServerLoad = async ({ platform }) => {
 		}
 
 		// Compute discriminative power = 100 - humanSimilarity
-		// Use simple overlap as a quick proxy
 		const humanTotal = Object.values(humanDistribution).reduce((a, b) => a + b, 0);
 		const aiTotal = Object.values(aiDistribution).reduce((a, b) => a + b, 0);
 		let overlap = 0;
@@ -179,6 +194,8 @@ export const load: PageServerLoad = async ({ platform }) => {
 			options,
 			responseType: q.response_type,
 			category: q.category,
+			sourceId: q.source_id,
+			sourceShortName: q.source_short_name,
 			humanDistribution,
 			aiDistribution,
 			discriminativePower,
@@ -186,5 +203,5 @@ export const load: PageServerLoad = async ({ platform }) => {
 		});
 	}
 
-	return { questions: quizQuestions };
+	return { questions: quizQuestions, savedAnswers, sessionId };
 };

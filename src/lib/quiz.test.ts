@@ -23,6 +23,8 @@ function makeQuestion(overrides: Partial<QuizQuestion> = {}): QuizQuestion {
 		options: ['Option A', 'Option B', 'Option C', 'Option D'],
 		responseType: 'nominal',
 		category: 'Test',
+		sourceId: null,
+		sourceShortName: null,
 		humanDistribution: { '1': 40, '2': 30, '3': 20, '4': 10 },
 		aiDistribution: { '1': 10, '2': 20, '3': 30, '4': 40 },
 		discriminativePower: 50,
