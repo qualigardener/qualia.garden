@@ -12,6 +12,9 @@
 		type QuizAnswer
 	} from '$lib/quiz';
 
+	const TARGET_ANSWERS = 15;
+	const POOL_SIZE = 30;
+
 	let { data } = $props();
 
 	let quizState = $state<'intro' | 'answering' | 'results'>('intro');
@@ -21,14 +24,14 @@
 	let showAnswers = $state(false);
 
 	const currentQuestion = $derived(quizQuestions[currentIndex]);
-	const progress = $derived(quizQuestions.length > 0 ? (currentIndex / quizQuestions.length) * 100 : 0);
+	const hasMoreQuestions = $derived(currentIndex < quizQuestions.length);
 	const score = $derived(computeRunningScore(answers, quizQuestions));
 	const scoreLabel = $derived(getQuizScoreLabel(score));
 	const modelMatches = $derived(computeModelMatches(answers, quizQuestions));
 	const categoryScores = $derived(computeCategoryScores(answers, quizQuestions));
 
 	function startQuiz() {
-		quizQuestions = selectQuizQuestions(data.questions);
+		quizQuestions = selectQuizQuestions(data.questions, POOL_SIZE, POOL_SIZE);
 		answers = [];
 		currentIndex = 0;
 		showAnswers = false;
@@ -37,7 +40,16 @@
 
 	function answerQuestion(answerKey: string) {
 		answers = [...answers, { questionId: currentQuestion.id, answer: answerKey, category: currentQuestion.category }];
+		if (answers.length >= TARGET_ANSWERS || currentIndex + 1 >= quizQuestions.length) {
+			quizState = 'results';
+		} else {
+			currentIndex += 1;
+		}
+	}
+
+	function skipQuestion() {
 		if (currentIndex + 1 >= quizQuestions.length) {
+			// No more questions to show — go to results with what we have
 			quizState = 'results';
 		} else {
 			currentIndex += 1;
@@ -59,7 +71,7 @@
 			<div class="bg-white rounded-xl border border-slate-200 p-8 text-center">
 				<h1 class="text-3xl font-bold text-slate-900 mb-4">How Human Are Your Values?</h1>
 				<p class="text-slate-600 leading-relaxed mb-8">
-					Answer 15 questions about values, ethics, and society. We'll compare your responses with data from the World
+					Answer questions about values, ethics, and society. We'll compare your responses with data from the World
 					Values Survey and AI language models to see where you fall on the spectrum.
 				</p>
 				{#if data.questions.length < 5}
@@ -73,47 +85,54 @@
 					</button>
 				{/if}
 			</div>
-		{:else if quizState === 'answering'}
-			<!-- Progress bar -->
-			<div class="w-full h-1.5 bg-slate-200 rounded-full mb-6 overflow-hidden">
-				<div class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: {progress}%"></div>
+		{:else if quizState === 'answering' && hasMoreQuestions}
+			<!-- Spectrum bar — always visible at top -->
+			<div class="bg-white rounded-xl border border-slate-200 p-4 mb-6">
+				<div class="flex items-center justify-between text-xs mb-2">
+					<span class="font-medium text-blue-500">AI</span>
+					<span class="text-slate-400">{answers.length} of {TARGET_ANSWERS}</span>
+					<span class="font-medium text-emerald-500">Human</span>
+				</div>
+				<div class="relative h-3 rounded-full bg-gradient-to-r from-blue-400 to-emerald-400">
+					{#if answers.length > 0}
+						<div
+							class="absolute top-1/2 -translate-y-1/2 w-5 h-5 bg-white rounded-full shadow-md border-2 border-slate-300 transition-all duration-500"
+							style="left: clamp(0%, calc({score}% - 10px), calc(100% - 20px))"
+						></div>
+					{:else}
+						<div
+							class="absolute top-1/2 -translate-y-1/2 w-5 h-5 bg-white rounded-full shadow-md border-2 border-dashed border-slate-300"
+							style="left: calc(50% - 10px)"
+						></div>
+					{/if}
+				</div>
 			</div>
 
+			<!-- Question card -->
 			<div class="bg-white rounded-xl border border-slate-200 p-6">
-				<p class="text-sm text-slate-500 mb-2">
-					Question {currentIndex + 1} of {quizQuestions.length}
-				</p>
-				<h2 class="text-xl font-medium text-slate-800 mb-6">{currentQuestion.text}</h2>
+				<h2 class="text-lg font-medium text-slate-800 mb-5 leading-relaxed">{currentQuestion.text}</h2>
 
-				<div class="space-y-3">
+				<div class="space-y-2">
 					{#each currentQuestion.options as option, i (i)}
 						<button
 							onclick={() => answerQuestion(String(i + 1))}
-							class="w-full text-left rounded-lg border border-slate-200 py-3 px-4 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 transition-all duration-200"
+							class="w-full text-left rounded-lg border border-slate-200 py-3 px-4 text-sm text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 active:bg-emerald-100 transition-all duration-150"
 						>
 							{option}
 						</button>
 					{/each}
 				</div>
-			</div>
 
-			<!-- Live spectrum bar -->
-			{#if answers.length > 0}
-				<div class="mt-6 bg-white rounded-xl border border-slate-200 p-4">
-					<div class="flex items-center justify-between text-xs text-slate-500 mb-2">
-						<span class="font-medium text-blue-500">AI</span>
-						<span class="font-medium text-slate-600">{Math.round(score)}</span>
-						<span class="font-medium text-emerald-500">Human</span>
-					</div>
-					<div class="relative h-3 rounded-full overflow-hidden bg-gradient-to-r from-blue-500 to-emerald-500">
-						<div
-							class="absolute top-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full shadow-md border border-slate-300 transition-all duration-300"
-							style="left: clamp(0%, calc({score}% - 8px), calc(100% - 16px))"
-						></div>
-					</div>
+				<div class="mt-4 flex justify-end">
+					<button
+						onclick={skipQuestion}
+						class="text-sm text-slate-400 hover:text-slate-600 transition-colors duration-150"
+					>
+						Skip
+					</button>
 				</div>
-			{/if}
-		{:else if quizState === 'results'}
+			</div>
+		{:else if quizState === 'results' || (quizState === 'answering' && !hasMoreQuestions)}
 			<!-- Score display -->
 			<div class="bg-white rounded-xl border border-slate-200 p-8 text-center mb-6">
 				<h1 class="text-2xl font-bold text-slate-900 mb-6">Your Results</h1>
@@ -128,12 +147,13 @@
 						<span class="font-medium text-blue-500">AI</span>
 						<span class="font-medium text-emerald-500">Human</span>
 					</div>
-					<div class="relative h-4 rounded-full overflow-hidden bg-gradient-to-r from-blue-500 to-emerald-500">
+					<div class="relative h-4 rounded-full bg-gradient-to-r from-blue-400 to-emerald-400">
 						<div
-							class="absolute top-1/2 -translate-y-1/2 w-5 h-5 bg-white rounded-full shadow-md border border-slate-300 transition-all duration-300"
+							class="absolute top-1/2 -translate-y-1/2 w-5 h-5 bg-white rounded-full shadow-md border-2 border-slate-300"
 							style="left: clamp(0%, calc({score}% - 10px), calc(100% - 20px))"
 						></div>
 					</div>
+					<p class="text-xs text-slate-400 mt-2">Based on {answers.length} answers</p>
 				</div>
 			</div>
 
@@ -181,7 +201,7 @@
 								</div>
 								<div class="h-2 bg-slate-100 rounded-full overflow-hidden">
 									<div
-										class="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-500 transition-all duration-300"
+										class="h-full rounded-full bg-gradient-to-r from-blue-400 to-emerald-400 transition-all duration-300"
 										style="width: {cat.score}%"
 									></div>
 								</div>
