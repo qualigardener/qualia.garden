@@ -57,7 +57,7 @@
 			optionKey === humanTopAnswer || option === humanResults.find((r) => r.percentage === humanMaxPct)?.label}
 		{@const isBothTop = isAiTop && isHumanTop}
 		{@const isUserAnswer = userAnswer === optionKey}
-		<div class="flex items-center text-xs {isUserAnswer ? 'bg-purple-50 -mx-1 px-1 rounded' : ''}">
+		<div class="flex items-center text-xs {isUserAnswer ? 'border border-purple-300 -mx-1 px-1 rounded' : ''}">
 			<span class="w-9 text-right tabular-nums shrink-0 {isAiTop ? 'text-blue-600 font-semibold' : 'text-slate-400'}">
 				{aiPct.toFixed(0)}%
 			</span>
@@ -65,27 +65,7 @@
 				<div class="h-full bg-blue-500 rounded-l transition-all" style="width: {(aiPct / maxPct) * 100}%"></div>
 			</div>
 			<div class="text-center truncate px-1 shrink-0 text-[11px]" style="width: {centerWidth}px" title={option}>
-				{#if isUserAnswer && isBothTop}
-					<span
-						class="font-bold"
-						style="background: linear-gradient(90deg, #2563eb, #7c3aed, #10b981); -webkit-background-clip: text; background-clip: text; color: transparent;"
-						>{option}</span
-					>
-				{:else if isUserAnswer && isAiTop}
-					<span
-						class="font-bold"
-						style="background: linear-gradient(90deg, #2563eb, #7c3aed); -webkit-background-clip: text; background-clip: text; color: transparent;"
-						>{option}</span
-					>
-				{:else if isUserAnswer && isHumanTop}
-					<span
-						class="font-bold"
-						style="background: linear-gradient(90deg, #7c3aed, #10b981); -webkit-background-clip: text; background-clip: text; color: transparent;"
-						>{option}</span
-					>
-				{:else if isUserAnswer}
-					<span class="font-bold text-purple-700">{option}</span>
-				{:else if isBothTop}
+				{#if isBothTop}
 					<span
 						class="font-bold"
 						style="background: linear-gradient(90deg, #2563eb, #10b981); -webkit-background-clip: text; background-clip: text; color: transparent;"
