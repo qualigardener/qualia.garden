@@ -84,19 +84,24 @@
 
 <div class="min-h-screen bg-gradient-to-b from-slate-50 to-white">
 	{#if quizState === 'intro'}
-		<main class="max-w-2xl mx-auto px-6 py-12">
-			<div class="bg-white rounded-xl border border-slate-200 p-8 text-center">
-				<h1 class="text-3xl font-bold text-slate-900 mb-4">How Human Are Your Values?</h1>
+		<main class="max-w-lg mx-auto px-6 py-12">
+			<div class="text-center">
+				<h1 class="text-3xl font-bold text-slate-900 mb-3">How Human Are Your Values?</h1>
+				<p class="text-slate-500 text-sm mb-8">10 questions. About 2 minutes.</p>
+				<p class="text-slate-600 leading-relaxed mb-4">
+					We polled dozens of AI models on questions from the World Values Survey &mdash; the same questions asked of
+					hundreds of thousands of people across the globe.
+				</p>
 				<p class="text-slate-600 leading-relaxed mb-8">
-					Answer questions about values, ethics, and society. We'll compare your responses with data from the World
-					Values Survey and AI language models to see where you fall on the spectrum.
+					Take the quiz to see how your answers compare to both humans and AI, and find out which model thinks most like
+					you.
 				</p>
 				{#if data.questions.length < 5}
 					<p class="text-slate-500 text-sm">Not enough questions available.</p>
 				{:else}
 					<button
 						onclick={startQuiz}
-						class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg px-8 py-3 transition-colors duration-200"
+						class="bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg px-8 py-3 transition-colors duration-200"
 					>
 						Start Quiz
 					</button>
@@ -218,7 +223,7 @@
 										<p class="text-sm font-medium text-slate-800">{topMatch.modelName}</p>
 										<p class="text-xs text-slate-500">{topMatch.modelFamily}</p>
 									</div>
-									<span class="text-lg font-bold text-emerald-600">{topMatch.agreementRate}%</span>
+									<span class="text-lg font-bold text-purple-600">{topMatch.agreementRate}%</span>
 								</div>
 								{#if modelMatches.length > 1}
 									<div class="border-t border-slate-100 pt-2 mt-2 space-y-1">
@@ -236,7 +241,7 @@
 						<!-- Take again -->
 						<button
 							onclick={retakeQuiz}
-							class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg px-6 py-2.5 transition-colors duration-200 text-sm"
+							class="w-full bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg px-6 py-2.5 transition-colors duration-200 text-sm"
 						>
 							Take Again
 						</button>
