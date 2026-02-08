@@ -581,7 +581,7 @@ export const actions: Actions = {
 
 		await deleteModel(platform.env.DB, params.id);
 
-		redirect(303, '/models');
+		redirect(303, '/polls/models');
 	},
 
 	pollAll: async ({ params, request, platform, locals, url }) => {
@@ -635,6 +635,6 @@ export const actions: Actions = {
 			await queue.sendBatch(batch.map((job) => ({ body: job })));
 		}
 
-		redirect(303, '/responses?status=pending');
+		redirect(303, '/polls/responses?status=pending');
 	}
 };

@@ -247,7 +247,7 @@
 						? 'opacity-50'
 						: ''}"
 				>
-					<a href="/models/{model.id}" class="block p-5">
+					<a href="/polls/models/{model.id}" class="block p-5">
 						<div class="flex items-start justify-between gap-3">
 							<div class="flex-1 min-w-0">
 								<div class="flex items-center gap-2 flex-wrap mb-1">

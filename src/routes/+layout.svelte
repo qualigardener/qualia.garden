@@ -6,10 +6,8 @@
 	import Header from '$lib/components/Header.svelte';
 	import { page } from '$app/state';
 
-	import type { LayoutData } from './$types';
-
-	let { children, data }: { children: any; data: LayoutData } = $props();
+	let { children }: { children: any } = $props();
 </script>
 
-<Header isAdmin={data.isAdmin} currentPath={page.url.pathname} />
+<Header currentPath={page.url.pathname} />
 {@render children()}

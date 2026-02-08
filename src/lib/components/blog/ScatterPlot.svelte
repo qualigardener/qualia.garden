@@ -199,9 +199,9 @@
 			tabindex="0"
 			onmouseenter={() => (hovered = point.id)}
 			onmouseleave={() => (hovered = null)}
-			onclick={() => goto(`/questions/${point.id}`)}
+			onclick={() => goto(`/polls/questions/${point.id}`)}
 			onkeydown={(e) => {
-				if (e.key === 'Enter') goto(`/questions/${point.id}`);
+				if (e.key === 'Enter') goto(`/polls/questions/${point.id}`);
 			}}
 		>
 			<title>{point.text}</title>

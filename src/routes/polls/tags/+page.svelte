@@ -81,7 +81,7 @@
 		<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
 			{#each sortedTags as tag (tag.id)}
 				<a
-					href="/tags/{tag.id}"
+					href="/polls/tags/{tag.id}"
 					class="bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-slate-300 hover:shadow-sm transition-all"
 				>
 					<!-- Tag Header -->

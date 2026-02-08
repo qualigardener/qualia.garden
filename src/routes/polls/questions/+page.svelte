@@ -236,7 +236,7 @@
 						</button>
 						{#if data.isAdmin}
 							<a
-								href="/questions/new"
+								href="/polls/questions/new"
 								class="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
 							>
 								New Question
@@ -256,7 +256,7 @@
 					<div class="text-center py-16">
 						{#if data.isAdmin && data.selectedStatus === 'draft'}
 							<p class="text-slate-500">
-								No draft questions. <a href="/questions/new" class="text-blue-600 hover:underline">Create one</a>
+								No draft questions. <a href="/polls/questions/new" class="text-blue-600 hover:underline">Create one</a>
 							</p>
 						{:else}
 							<p class="text-slate-500">No questions found.</p>

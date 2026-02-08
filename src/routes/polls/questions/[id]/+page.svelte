@@ -514,7 +514,7 @@
 					<div class="flex border-b border-slate-100 text-xs">
 						{#if data.benchmarkSource}
 							<a
-								href="/sources/{data.benchmarkSource.id}"
+								href="/polls/sources/{data.benchmarkSource.id}"
 								class="flex-1 py-2 px-5 text-slate-500 hover:text-blue-600 hover:bg-slate-50 transition-colors truncate"
 							>
 								<span class="text-slate-400">Source:</span>
@@ -523,7 +523,7 @@
 						{/if}
 						{#if data.question.category}
 							<a
-								href="/categories/{encodeURIComponent(data.question.category)}"
+								href="/polls/categories/{encodeURIComponent(data.question.category)}"
 								class="flex-1 py-2 px-5 text-slate-500 hover:text-blue-600 hover:bg-slate-50 transition-colors truncate {data.benchmarkSource
 									? 'border-l border-slate-100'
 									: ''}"
@@ -540,7 +540,7 @@
 					<div class="flex gap-1.5 flex-wrap px-5 py-2 border-b border-slate-100">
 						{#each data.questionTags as tag}
 							<a
-								href="/questions?tag={tag.id}"
+								href="/polls/questions?tag={tag.id}"
 								class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors"
 							>
 								{tag.name}
@@ -890,7 +890,7 @@
 							<div class="flex items-start justify-between gap-3 mb-4">
 								<div class="min-w-0 flex-1">
 									<a
-										href="/models/{response.model_id}"
+										href="/polls/models/{response.model_id}"
 										onclick={(e: MouseEvent) => e.stopPropagation()}
 										class="font-medium text-slate-900 truncate group-hover:text-slate-700 hover:text-blue-600 hover:underline block"
 									>

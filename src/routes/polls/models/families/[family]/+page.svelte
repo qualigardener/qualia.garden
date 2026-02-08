@@ -17,7 +17,10 @@
 	<main class="max-w-6xl mx-auto px-6 py-8">
 		<!-- Breadcrumb -->
 		<div class="mb-8">
-			<a href="/models" class="text-slate-500 hover:text-slate-700 text-sm flex items-center gap-1.5 transition-colors">
+			<a
+				href="/polls/models"
+				class="text-slate-500 hover:text-slate-700 text-sm flex items-center gap-1.5 transition-colors"
+			>
 				<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
 				</svg>
@@ -74,7 +77,7 @@
 				<div class="space-y-2">
 					{#each data.models as model}
 						<a
-							href="/models/{model.id}"
+							href="/polls/models/{model.id}"
 							class="flex items-center justify-between p-4 rounded-xl border border-slate-200 hover:border-slate-300 hover:shadow-md hover:shadow-slate-100 transition-all group"
 						>
 							<div class="flex items-center gap-3 flex-1 min-w-0">

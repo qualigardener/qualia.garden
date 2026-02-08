@@ -1,13 +1,12 @@
 <script lang="ts">
 	// ABOUTME: Shared header component with navigation.
-	// ABOUTME: Shows admin-only links and highlights current page.
+	// ABOUTME: Shows Blog and Polls links, highlights current page.
 
 	interface Props {
-		isAdmin?: boolean;
 		currentPath: string;
 	}
 
-	let { isAdmin = false, currentPath }: Props = $props();
+	let { currentPath }: Props = $props();
 
 	function isActive(path: string): boolean {
 		return currentPath === path || currentPath.startsWith(path + '/');
@@ -26,13 +25,8 @@
 				<span class="font-semibold text-slate-800 text-lg tracking-tight">Qualia Garden</span>
 			</a>
 			<nav class="flex items-center gap-1">
-				<a href="/quiz" class="{linkBase} {isActive('/quiz') ? linkActive : linkInactive}"> Quiz </a>
 				<a href="/blog" class="{linkBase} {isActive('/blog') ? linkActive : linkInactive}"> Blog </a>
-				<a href="/questions" class="{linkBase} {isActive('/questions') ? linkActive : linkInactive}"> Questions </a>
-				<a href="/models" class="{linkBase} {isActive('/models') ? linkActive : linkInactive}"> Models </a>
-				{#if isAdmin}
-					<a href="/responses" class="{linkBase} {isActive('/responses') ? linkActive : linkInactive}"> Responses </a>
-				{/if}
+				<a href="/polls" class="{linkBase} {isActive('/polls') ? linkActive : linkInactive}"> Polls </a>
 			</nav>
 		</div>
 	</div>

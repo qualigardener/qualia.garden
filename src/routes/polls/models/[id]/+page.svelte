@@ -174,7 +174,7 @@
 					<div class="flex items-center gap-3 flex-wrap">
 						<h1 class="text-2xl font-bold text-slate-900 tracking-tight">{data.model.name}</h1>
 						<a
-							href="/models/families/{encodeURIComponent(data.model.family)}"
+							href="/polls/models/families/{encodeURIComponent(data.model.family)}"
 							class="px-2.5 py-1 bg-slate-100 text-slate-600 text-sm rounded-lg capitalize font-medium hover:bg-slate-200 transition-colors"
 						>
 							{data.model.family}
@@ -313,7 +313,7 @@
 					<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
 						{#each data.categoryScores as cat (cat.category)}
 							<a
-								href="/categories/{encodeURIComponent(cat.category)}"
+								href="/polls/categories/{encodeURIComponent(cat.category)}"
 								class="bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-slate-300 hover:shadow-lg hover:shadow-slate-200/50 transition-all group"
 							>
 								<div class="p-4">
@@ -352,7 +352,7 @@
 									{@const modelVal = formatAnswer(q.modelAnswer, q.options)}
 									{@const humanVal = formatAnswer(q.humanMode, q.options)}
 									<a
-										href="/questions/{q.id}"
+										href="/polls/questions/{q.id}"
 										class="block bg-emerald-50/50 rounded-lg border border-emerald-200 p-3 hover:shadow-md transition-shadow"
 									>
 										<!-- Header with circles -->
@@ -473,7 +473,7 @@
 									{@const modelVal = formatAnswer(q.modelAnswer, q.options)}
 									{@const humanVal = formatAnswer(q.humanMode, q.options)}
 									<a
-										href="/questions/{q.id}"
+										href="/polls/questions/{q.id}"
 										class="block bg-emerald-50/30 rounded-lg border border-emerald-100 p-3 hover:shadow-md transition-shadow"
 									>
 										<!-- Header with circles -->
@@ -606,7 +606,7 @@
 									{@const modelVal = formatAnswer(q.modelAnswer, q.options)}
 									{@const aiVal = formatAnswer(q.aiMode, q.options)}
 									<a
-										href="/questions/{q.id}"
+										href="/polls/questions/{q.id}"
 										class="block bg-blue-50/50 rounded-lg border border-blue-200 p-3 hover:shadow-md transition-shadow"
 									>
 										<!-- Header with circles -->
@@ -727,7 +727,7 @@
 									{@const modelVal = formatAnswer(q.modelAnswer, q.options)}
 									{@const aiVal = formatAnswer(q.aiMode, q.options)}
 									<a
-										href="/questions/{q.id}"
+										href="/polls/questions/{q.id}"
 										class="block bg-blue-50/30 rounded-lg border border-blue-100 p-3 hover:shadow-md transition-shadow"
 									>
 										<!-- Header with circles -->
@@ -859,7 +859,7 @@
 								{#each data.notableQuestions.highConfidence as q (q.id)}
 									{@const modelVal = formatAnswer(q.modelAnswer, q.options)}
 									<a
-										href="/questions/{q.id}"
+										href="/polls/questions/{q.id}"
 										class="block bg-violet-50/50 rounded-lg border border-violet-200 p-3 hover:shadow-md transition-shadow"
 									>
 										<!-- Header with circles -->
@@ -971,7 +971,7 @@
 								{#each data.notableQuestions.lowConfidence as q (q.id)}
 									{@const modelVal = formatAnswer(q.modelAnswer, q.options)}
 									<a
-										href="/questions/{q.id}"
+										href="/polls/questions/{q.id}"
 										class="block bg-violet-50/30 rounded-lg border border-violet-100 p-3 hover:shadow-md transition-shadow"
 									>
 										<!-- Header with circles -->
@@ -1097,7 +1097,7 @@
 							<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
 								{#each data.mostSimilar as model (model.id)}
 									<a
-										href="/models/{model.id}"
+										href="/polls/models/{model.id}"
 										class="flex items-center justify-between bg-white rounded-xl border border-slate-200 p-4 hover:border-slate-300 hover:shadow-lg hover:shadow-slate-200/50 transition-all group"
 									>
 										<div class="min-w-0 flex-1">
@@ -1142,7 +1142,7 @@
 							<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
 								{#each data.mostDifferent as model (model.id)}
 									<a
-										href="/models/{model.id}"
+										href="/polls/models/{model.id}"
 										class="flex items-center justify-between bg-white rounded-xl border border-slate-200 p-4 hover:border-slate-300 hover:shadow-lg hover:shadow-slate-200/50 transition-all group"
 									>
 										<div class="min-w-0 flex-1">

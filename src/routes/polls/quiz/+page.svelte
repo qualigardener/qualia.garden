@@ -138,13 +138,13 @@
 		saveChain = saveChain.then(async () => {
 			try {
 				if (sessionId) {
-					fetch(`/api/quiz/responses/${sessionId}`, {
+					fetch(`/api/polls/quiz/responses/${sessionId}`, {
 						method: 'PUT',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ answers: allAnswers })
 					});
 				} else {
-					const res = await fetch('/api/quiz/responses', {
+					const res = await fetch('/api/polls/quiz/responses', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ answers: allAnswers })
@@ -164,7 +164,7 @@
 		saveChain = saveChain.then(async () => {
 			if (!sessionId) return;
 			try {
-				fetch(`/api/quiz/responses/${sessionId}`, {
+				fetch(`/api/polls/quiz/responses/${sessionId}`, {
 					method: 'PUT',
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify({
@@ -187,7 +187,7 @@
 			// Wait for any pending saves so sessionId is available
 			await saveChain;
 			if (sessionId) {
-				const res = await fetch(`/api/quiz/responses/${sessionId}`, {
+				const res = await fetch(`/api/polls/quiz/responses/${sessionId}`, {
 					method: 'PATCH',
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify({ respondent_type: type })
@@ -212,7 +212,7 @@
 			for (const [key, value] of formData.entries()) {
 				if (typeof value === 'string' && value) body[key] = value;
 			}
-			await fetch(`/api/quiz/responses/${sessionId}`, {
+			await fetch(`/api/polls/quiz/responses/${sessionId}`, {
 				method: 'PATCH',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify(body)

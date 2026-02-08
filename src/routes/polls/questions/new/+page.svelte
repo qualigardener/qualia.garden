@@ -17,7 +17,7 @@
 <div class="min-h-screen bg-gradient-to-b from-slate-50 to-white">
 	<main class="max-w-2xl mx-auto px-6 py-8">
 		<div class="mb-8">
-			<a href="/questions" class="text-blue-600 hover:underline text-sm">← Back to questions</a>
+			<a href="/polls/questions" class="text-blue-600 hover:underline text-sm">← Back to questions</a>
 		</div>
 
 		<div class="bg-white rounded-lg shadow p-8">

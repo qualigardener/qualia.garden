@@ -9,7 +9,7 @@ export const load: PageServerLoad = async ({ platform, parent }) => {
 	const { isAdmin } = await parent();
 
 	if (!isAdmin) {
-		throw redirect(302, '/questions');
+		throw redirect(302, '/polls/questions');
 	}
 
 	if (!platform?.env?.DB) {
@@ -58,6 +58,6 @@ export const actions: Actions = {
 			status: 'draft'
 		});
 
-		throw redirect(302, `/questions/${question.id}`);
+		throw redirect(302, `/polls/questions/${question.id}`);
 	}
 };
