@@ -5,7 +5,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { createQuizResponse } from '$lib/db/queries';
 
-export const POST: RequestHandler = async ({ request, platform, cookies }) => {
+export const POST: RequestHandler = async ({ request, platform, cookies, url }) => {
 	if (!platform?.env?.DB) {
 		return json({ error: 'Database not available' }, { status: 500 });
 	}
@@ -26,7 +26,7 @@ export const POST: RequestHandler = async ({ request, platform, cookies }) => {
 	cookies.set('quiz_session', record.id, {
 		path: '/quiz',
 		httpOnly: true,
-		secure: true,
+		secure: url.protocol === 'https:',
 		sameSite: 'lax',
 		maxAge: 60 * 60 * 24 * 365 // 1 year
 	});

@@ -5,6 +5,7 @@ import type { PageServerLoad } from './$types';
 import { getLatestPollFilter, getQuizResponse } from '$lib/db/queries';
 import { normalizeDistributionKeys } from '$lib/alignment';
 import { computeMedian, computeMode } from '$lib/db/types';
+import type { RespondentType } from '$lib/db/types';
 import type { QuizQuestion, QuizAnswer } from '$lib/quiz';
 
 interface QuestionRow {
@@ -36,7 +37,8 @@ export const load: PageServerLoad = async ({ platform, cookies }) => {
 		return {
 			questions: [] as QuizQuestion[],
 			savedAnswers: null as QuizAnswer[] | null,
-			sessionId: null as string | null
+			sessionId: null as string | null,
+			savedRespondentType: null as RespondentType | null
 		};
 	}
 
@@ -45,12 +47,14 @@ export const load: PageServerLoad = async ({ platform, cookies }) => {
 	// Check for existing session
 	let savedAnswers: QuizAnswer[] | null = null;
 	let sessionId: string | null = null;
+	let savedRespondentType: RespondentType | null = null;
 	const sessionCookie = cookies.get('quiz_session');
 	if (sessionCookie) {
 		const existing = await getQuizResponse(db, sessionCookie);
 		if (existing) {
 			sessionId = existing.id;
 			savedAnswers = JSON.parse(existing.answers) as QuizAnswer[];
+			savedRespondentType = existing.respondent_type;
 		}
 	}
 
@@ -203,5 +207,5 @@ export const load: PageServerLoad = async ({ platform, cookies }) => {
 		});
 	}
 
-	return { questions: quizQuestions, savedAnswers, sessionId };
+	return { questions: quizQuestions, savedAnswers, sessionId, savedRespondentType };
 };

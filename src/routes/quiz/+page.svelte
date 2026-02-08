@@ -36,10 +36,10 @@
 	// Track whether user has seen results (to auto-show on first reaching 10, but not after)
 	let hasSeenResults = $state(allAnswers.length >= MIN_ANSWERS_FOR_RESULTS);
 
-	let respondentType = $state<'human' | 'ai' | null>(null);
+	let respondentType = $state<'human' | 'ai' | null>(data.savedRespondentType ?? null);
 	let isSubmitting = $state(false);
 	let showDetails = $state(false);
-	let detailsSubmitted = $state(false);
+	let detailsSubmitted = $state(data.savedRespondentType != null);
 
 	const currentQuestion = $derived(quizQuestions[currentIndex]);
 	const hasMoreQuestions = $derived(currentIndex < quizQuestions.length);
