@@ -1,4 +1,4 @@
-// ABOUTME: Home page data loader.
+// ABOUTME: Polls index page data loader.
 // ABOUTME: Fetches benchmark sources with alignment stats and divergence highlights.
 
 import type { PageServerLoad } from './$types';

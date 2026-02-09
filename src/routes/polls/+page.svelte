@@ -1,6 +1,6 @@
 <script lang="ts">
-	// ABOUTME: Home page for Qualia Garden.
-	// ABOUTME: Shows benchmark sources with agreement scores and divergence highlights.
+	// ABOUTME: Polls index page with quiz CTA, benchmark sources, categories, and model rankings.
+	// ABOUTME: Surfaces interesting content from each sub-section with links to explore further.
 
 	import type { PageData } from './$types';
 	import { goto } from '$app/navigation';
@@ -89,16 +89,23 @@
 
 <div class="min-h-screen bg-gradient-to-b from-slate-50 to-white">
 	<main>
-		<!-- Hero Section -->
-		<section class="py-16 px-6">
-			<div class="max-w-3xl mx-auto text-center">
-				<h1 class="text-4xl font-bold text-slate-900 tracking-tight mb-4">
-					How do AI models think about human values?
-				</h1>
-				<p class="text-lg text-slate-600 leading-relaxed max-w-2xl mx-auto">
+		<!-- Intro + Quiz CTA -->
+		<section class="pt-10 sm:pt-14 pb-10 px-6">
+			<div class="max-w-3xl mx-auto">
+				<h1 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight mb-3">AI Opinion Polls</h1>
+				<p class="text-slate-600 leading-relaxed max-w-2xl mb-8">
 					We survey AI systems using questions from established human research, then measure where they agree with
 					humans—and where they diverge.
 				</p>
+				<a
+					href="/polls/quiz"
+					class="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-900 text-white rounded-lg font-medium text-sm hover:bg-slate-800 transition-colors"
+				>
+					Take the quiz
+					<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+						<path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+					</svg>
+				</a>
 			</div>
 		</section>
 
