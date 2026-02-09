@@ -27,8 +27,9 @@ interface InterestingModel {
 	name: string;
 	family: string;
 	label: string;
-	stat: number;
-	statLabel: string;
+	alignment: number;
+	consensus: number;
+	confidence: number;
 }
 
 interface QuizGateway {
@@ -124,73 +125,40 @@ function findInterestingModels(models: ModelPoint[]): InterestingModel[] {
 	const results: InterestingModel[] = [];
 	const usedIds = new Set<string>();
 
-	// Most human-like (highest alignment)
-	const byAlignment = [...models].sort((a, b) => b.alignment - a.alignment);
-	for (const m of byAlignment) {
-		if (!usedIds.has(m.id)) {
-			results.push({
-				id: m.id,
-				name: m.name,
-				family: m.family,
-				label: 'Most human-like',
-				stat: m.alignment,
-				statLabel: 'alignment'
-			});
-			usedIds.add(m.id);
-			break;
+	const pick = (sorted: ModelPoint[], label: string) => {
+		for (const m of sorted) {
+			if (!usedIds.has(m.id)) {
+				results.push({
+					id: m.id,
+					name: m.name,
+					family: m.family,
+					label,
+					alignment: m.alignment,
+					consensus: m.consensus,
+					confidence: m.confidence
+				});
+				usedIds.add(m.id);
+				return;
+			}
 		}
-	}
+	};
 
-	// Most alien (lowest alignment)
-	const byLowAlignment = [...models].sort((a, b) => a.alignment - b.alignment);
-	for (const m of byLowAlignment) {
-		if (!usedIds.has(m.id)) {
-			results.push({
-				id: m.id,
-				name: m.name,
-				family: m.family,
-				label: 'Most alien',
-				stat: m.alignment,
-				statLabel: 'alignment'
-			});
-			usedIds.add(m.id);
-			break;
-		}
-	}
-
-	// Most consistent (highest confidence)
-	const byConfidence = [...models].sort((a, b) => b.confidence - a.confidence);
-	for (const m of byConfidence) {
-		if (!usedIds.has(m.id)) {
-			results.push({
-				id: m.id,
-				name: m.name,
-				family: m.family,
-				label: 'Most consistent',
-				stat: m.confidence,
-				statLabel: 'confidence'
-			});
-			usedIds.add(m.id);
-			break;
-		}
-	}
-
-	// Most contrarian (lowest consensus)
-	const byLowConsensus = [...models].sort((a, b) => a.consensus - b.consensus);
-	for (const m of byLowConsensus) {
-		if (!usedIds.has(m.id)) {
-			results.push({
-				id: m.id,
-				name: m.name,
-				family: m.family,
-				label: 'Most contrarian',
-				stat: m.consensus,
-				statLabel: 'consensus'
-			});
-			usedIds.add(m.id);
-			break;
-		}
-	}
+	pick(
+		[...models].sort((a, b) => b.alignment - a.alignment),
+		'Most human-like'
+	);
+	pick(
+		[...models].sort((a, b) => a.alignment - b.alignment),
+		'Most alien'
+	);
+	pick(
+		[...models].sort((a, b) => b.confidence - a.confidence),
+		'Most consistent'
+	);
+	pick(
+		[...models].sort((a, b) => a.consensus - b.consensus),
+		'Most contrarian'
+	);
 
 	return results;
 }
