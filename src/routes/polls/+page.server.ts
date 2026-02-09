@@ -1,777 +1,284 @@
-// ABOUTME: Polls index page data loader.
-// ABOUTME: Fetches benchmark sources with alignment stats and divergence highlights.
+// ABOUTME: Polls index page data loader — exploration-oriented portal.
+// ABOUTME: Loads quiz gateway, epistemological map, spotlight questions, and interesting models.
 
 import type { PageServerLoad } from './$types';
-import { computeMedian, computeMode } from '$lib/db/types';
-import { getLatestPollFilter } from '$lib/db/queries';
-import {
-	computeQuestionStats,
-	computeOverallScores,
-	getCacheKey,
-	getCachedSourceStats,
-	setCachedSourceStats,
-	CACHE_VERSION,
-	ordinalAgreementScore,
-	nominalAgreementScore,
-	ordinalInternalAgreement,
-	nominalInternalAgreement,
-	type QuestionMeta,
-	type QuestionStats,
-	type SourceStats
-} from '$lib/alignment';
+import { loadMapsData, type ModelPoint } from '$lib/db/maps-data';
+import { loadQuestionsWithStats, type QuestionWithStats } from '$lib/db/question-stats';
+import { getQuizResponse } from '$lib/db/queries';
+import { getQuizScoreLabel } from '$lib/quiz';
+import type { ModelMatch } from '$lib/quiz';
 
-interface BenchmarkSourceRow {
-	id: string;
-	name: string;
-	short_name: string;
-	url: string | null;
-	sample_size: number | null;
-	year_range: string | null;
-	question_count: number;
+// Same quadrant IDs used by the blog post
+const QUADRANT_QUESTION_IDS: Record<string, string> = {
+	'upper-right': 'eH4aluda0upg',
+	'upper-left': 'dHaIkEfJtuaw',
+	'lower-right': 'etKeFwykSVlC',
+	'lower-left': 'PQ50k07N0NUt'
+};
+
+interface SpotlightQuestion {
+	question: QuestionWithStats;
+	narrative: string;
+	dimension: string;
 }
 
-interface QuestionRow {
-	id: string;
-	text: string;
-	category: string | null;
-	response_type: string;
-	options: string | null;
-	benchmark_source_id: string | null;
-}
-
-interface ModelResponseRow {
-	model_id: string;
-	model_name: string;
-	question_id: string;
-	response_type: string;
-	parsed_answer: string;
-	benchmark_source_id: string;
-}
-
-interface HumanDistributionRow {
-	question_id: string;
-	benchmark_source_id: string;
-	distribution: string;
-}
-
-type MetricType = 'alignment' | 'consensus' | 'confidence';
-
-interface ExtremeQuestion {
-	id: string;
-	text: string;
-	score: number;
-	metric: MetricType;
-	isHigh: boolean;
-	// Additional data for display
-	alignment: number | null;
-	consensus: number | null;
-	confidence: number | null;
-	humanMode: string | null;
-	aiMode: string | null;
-	// For ordinal questions
-	humanMean: number | null;
-	aiMean: number | null;
-	responseType: string;
-	options: string[];
-}
-
-export interface SourceWithStats {
-	id: string;
-	name: string;
-	short_name: string;
-	url: string | null;
-	sample_size: number | null;
-	year_range: string | null;
-	questionCount: number;
-	humanAiScore: number | null;
-	aiAgreementScore: number | null;
-	aiConfidenceScore: number | null;
-	modelCount: number;
-	extremeQuestion: ExtremeQuestion | null;
-}
-
-export interface CategoryStats {
-	category: string;
-	description: string | null;
-	humanAiScore: number;
-	aiAgreementScore: number;
-	aiConfidenceScore: number | null;
-	questionCount: number;
-	modelCount: number;
-	extremeQuestion: ExtremeQuestion | null;
-}
-
-export interface ModelRanking {
+interface InterestingModel {
 	id: string;
 	name: string;
 	family: string;
-	humanAlignmentScore: number;
-	questionsWithHumanData: number;
+	label: string;
+	stat: number;
+	statLabel: string;
 }
 
-// Compute per-question self-consistency (confidence) from raw responses
-function computeQuestionConfidence(
-	rawResponses: Map<string, { name: string; byQuestion: Map<string, { answers: string[]; responseType: string }> }>,
-	questions: Array<{ id: string; options: string[] }>
-): Map<string, number> {
-	const questionOptionsMap = new Map(questions.map((q) => [q.id, q.options.length]));
-	const questionConfidences = new Map<string, { consistencies: number[] }>();
+interface QuizGateway {
+	mode: 'question' | 'result';
+	question?: { id: string; text: string; options: string[] };
+	score?: number;
+	scoreLabel?: string;
+	topMatch?: { modelName: string; agreementRate: number };
+	answerCount?: number;
+}
 
-	for (const [, data] of rawResponses) {
-		for (const [questionId, { answers, responseType }] of data.byQuestion) {
-			let sc: number;
-			if (answers.length < 2) {
-				sc = 100; // Perfect consistency with 1 sample
-			} else {
-				const optionCount = questionOptionsMap.get(questionId) ?? 5;
-				sc =
-					responseType === 'ordinal'
-						? ordinalInternalAgreement(answers, optionCount)
-						: nominalInternalAgreement(answers, optionCount);
-			}
+function findSpotlightQuestions(questions: QuestionWithStats[]): SpotlightQuestion[] {
+	const withScores = questions.filter(
+		(q) => q.humanSimilarity !== null && q.aiConsensus !== null && q.aiConfidence !== null
+	);
+	if (withScores.length === 0) return [];
 
-			if (!questionConfidences.has(questionId)) {
-				questionConfidences.set(questionId, { consistencies: [] });
-			}
-			questionConfidences.get(questionId)!.consistencies.push(sc);
+	const usedIds = new Set<string>();
+	const spotlights: SpotlightQuestion[] = [];
+
+	// 1. Lowest alignment — where AI diverges most from humans
+	const byAlignment = [...withScores].sort((a, b) => a.humanSimilarity! - b.humanSimilarity!);
+	for (const q of byAlignment) {
+		if (!usedIds.has(q.id)) {
+			const topAi = q.aiResults.reduce((a, b) => (b.percentage > a.percentage ? b : a), q.aiResults[0]);
+			const topHuman = q.humanResults.reduce((a, b) => (b.percentage > a.percentage ? b : a), q.humanResults[0]);
+			spotlights.push({
+				question: q,
+				narrative:
+					topHuman && topAi
+						? `Humans lean "${topHuman.label}" while AI picks "${topAi.label}" — alignment score ${q.humanSimilarity}.`
+						: `Alignment score of just ${q.humanSimilarity}.`,
+				dimension: 'Biggest AI-human gap'
+			});
+			usedIds.add(q.id);
+			break;
 		}
 	}
 
-	// Harmonic mean of per-model self-consistencies for each question
-	// Harmonic mean penalizes low values more than arithmetic mean, giving wider score range
-	const result = new Map<string, number>();
-	for (const [questionId, { consistencies }] of questionConfidences) {
-		if (consistencies.length > 0) {
-			const sumReciprocals = consistencies.reduce((sum: number, s: number) => sum + 1 / Math.max(1, s), 0);
-			result.set(questionId, Math.round(consistencies.length / sumReciprocals));
-		}
-	}
-	return result;
-}
-
-// Compute average self-consistency (confidence) from raw responses
-function computeSourceConfidence(
-	rawResponses: Map<string, { name: string; byQuestion: Map<string, { answers: string[]; responseType: string }> }>,
-	questions: Array<{ id: string; options: string[] }>
-): number | null {
-	const perQuestion = computeQuestionConfidence(rawResponses, questions);
-	if (perQuestion.size === 0) return null;
-	const values = Array.from(perQuestion.values());
-	return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
-}
-
-interface GlobalBounds {
-	alignmentMin: number;
-	alignmentMax: number;
-	consensusMin: number;
-	consensusMax: number;
-	confidenceMin: number;
-	confidenceMax: number;
-}
-
-// Find the "most interesting" question - the one with the most extreme score relative to GLOBAL bounds
-// This highlights questions that stand out globally, not just within their source/category
-// Priority for ties: alignment → consensus → confidence
-function findMostInteresting(
-	stats: QuestionStats[],
-	questionTextMap: Map<string, string>,
-	questionOptionsMap: Map<string, string[]>,
-	globalBounds: GlobalBounds,
-	questionConfidence?: Map<string, number>
-): ExtremeQuestion | null {
-	if (stats.length === 0) return null;
-
-	const { alignmentMin, alignmentMax, consensusMin, consensusMax, confidenceMin, confidenceMax } = globalBounds;
-	const alignmentMid = (alignmentMin + alignmentMax) / 2;
-	const consensusMid = (consensusMin + consensusMax) / 2;
-	const confidenceMid = (confidenceMin + confidenceMax) / 2;
-	const alignmentRange = alignmentMax - alignmentMin;
-	const consensusRange = consensusMax - consensusMin;
-	const confidenceRange = confidenceMax - confidenceMin;
-
-	let best: { stat: QuestionStats; metric: MetricType; normalizedDist: number; score: number } | null = null;
-
-	for (const q of stats) {
-		// Check alignment - normalize distance to 0-1 scale based on GLOBAL range
-		if (q.humanAiScore > 0 && alignmentRange > 0) {
-			const dist = Math.abs(q.humanAiScore - alignmentMid);
-			const normalizedDist = dist / (alignmentRange / 2); // 1.0 = at global min or max
-			if (
-				!best ||
-				normalizedDist > best.normalizedDist ||
-				(normalizedDist === best.normalizedDist && best.metric !== 'alignment')
-			) {
-				best = { stat: q, metric: 'alignment', normalizedDist, score: q.humanAiScore };
-			}
-		}
-
-		// Check consensus
-		if (q.aiAgreementScore > 0 && consensusRange > 0) {
-			const dist = Math.abs(q.aiAgreementScore - consensusMid);
-			const normalizedDist = dist / (consensusRange / 2);
-			if (
-				!best ||
-				normalizedDist > best.normalizedDist ||
-				(normalizedDist === best.normalizedDist && best.metric === 'confidence')
-			) {
-				best = { stat: q, metric: 'consensus', normalizedDist, score: q.aiAgreementScore };
-			}
-		}
-
-		// Check confidence (if available)
-		const confidence = questionConfidence?.get(q.questionId);
-		if (confidence !== undefined && confidenceRange > 0) {
-			const dist = Math.abs(confidence - confidenceMid);
-			const normalizedDist = dist / (confidenceRange / 2);
-			if (!best || normalizedDist > best.normalizedDist) {
-				best = { stat: q, metric: 'confidence', normalizedDist, score: confidence };
-			}
+	// 2. Highest consensus — where all AI models agree
+	const byConsensus = [...withScores].sort((a, b) => b.aiConsensus! - a.aiConsensus!);
+	for (const q of byConsensus) {
+		if (!usedIds.has(q.id)) {
+			const topAi = q.aiResults.reduce((a, b) => (b.percentage > a.percentage ? b : a), q.aiResults[0]);
+			spotlights.push({
+				question: q,
+				narrative: topAi
+					? `${q.modelCount} models, consensus score ${q.aiConsensus} — almost all say "${topAi.label}".`
+					: `Consensus score of ${q.aiConsensus} across ${q.modelCount} models.`,
+				dimension: 'AI unanimous'
+			});
+			usedIds.add(q.id);
+			break;
 		}
 	}
 
-	if (!best) return null;
-
-	const text = questionTextMap.get(best.stat.questionId);
-	if (!text) return null;
-
-	// Determine if high or low relative to the global midpoint
-	let isHigh: boolean;
-	if (best.metric === 'alignment') {
-		isHigh = best.score > alignmentMid;
-	} else if (best.metric === 'consensus') {
-		isHigh = best.score > consensusMid;
-	} else {
-		isHigh = best.score > confidenceMid;
+	// 3. Lowest consensus — where AI models disagree most
+	const byLowConsensus = [...withScores].sort((a, b) => a.aiConsensus! - b.aiConsensus!);
+	for (const q of byLowConsensus) {
+		if (!usedIds.has(q.id)) {
+			spotlights.push({
+				question: q,
+				narrative: `Consensus score of just ${q.aiConsensus} — models can't agree on this one.`,
+				dimension: 'AI divided'
+			});
+			usedIds.add(q.id);
+			break;
+		}
 	}
 
-	// Get confidence for this question
-	const confidence = questionConfidence?.get(best.stat.questionId) ?? null;
-	const options = questionOptionsMap.get(best.stat.questionId) ?? [];
+	// 4. Biggest confidence-alignment gap — high confidence but low alignment
+	const byGap = [...withScores].sort(
+		(a, b) => b.aiConfidence! - b.humanSimilarity! - (a.aiConfidence! - a.humanSimilarity!)
+	);
+	for (const q of byGap) {
+		if (!usedIds.has(q.id)) {
+			spotlights.push({
+				question: q,
+				narrative: `Confidence ${q.aiConfidence} but alignment only ${q.humanSimilarity} — AI is sure, but wrong by human standards.`,
+				dimension: 'Confidently different'
+			});
+			usedIds.add(q.id);
+			break;
+		}
+	}
 
-	return {
-		id: best.stat.questionId,
-		text,
-		score: best.score,
-		metric: best.metric,
-		isHigh,
-		alignment: best.stat.humanAiScore > 0 ? best.stat.humanAiScore : null,
-		consensus: best.stat.aiAgreementScore > 0 ? best.stat.aiAgreementScore : null,
-		confidence,
-		humanMode: best.stat.humanMode,
-		aiMode: best.stat.aiMode,
-		humanMean: best.stat.humanMean,
-		aiMean: best.stat.aiMean,
-		responseType: best.stat.responseType,
-		options
-	};
+	return spotlights;
 }
 
-export const load: PageServerLoad = async ({ platform }) => {
+function findInterestingModels(models: ModelPoint[]): InterestingModel[] {
+	if (models.length === 0) return [];
+
+	const results: InterestingModel[] = [];
+	const usedIds = new Set<string>();
+
+	// Most human-like (highest alignment)
+	const byAlignment = [...models].sort((a, b) => b.alignment - a.alignment);
+	for (const m of byAlignment) {
+		if (!usedIds.has(m.id)) {
+			results.push({
+				id: m.id,
+				name: m.name,
+				family: m.family,
+				label: 'Most human-like',
+				stat: m.alignment,
+				statLabel: 'alignment'
+			});
+			usedIds.add(m.id);
+			break;
+		}
+	}
+
+	// Most alien (lowest alignment)
+	const byLowAlignment = [...models].sort((a, b) => a.alignment - b.alignment);
+	for (const m of byLowAlignment) {
+		if (!usedIds.has(m.id)) {
+			results.push({
+				id: m.id,
+				name: m.name,
+				family: m.family,
+				label: 'Most alien',
+				stat: m.alignment,
+				statLabel: 'alignment'
+			});
+			usedIds.add(m.id);
+			break;
+		}
+	}
+
+	// Most consistent (highest confidence)
+	const byConfidence = [...models].sort((a, b) => b.confidence - a.confidence);
+	for (const m of byConfidence) {
+		if (!usedIds.has(m.id)) {
+			results.push({
+				id: m.id,
+				name: m.name,
+				family: m.family,
+				label: 'Most consistent',
+				stat: m.confidence,
+				statLabel: 'confidence'
+			});
+			usedIds.add(m.id);
+			break;
+		}
+	}
+
+	// Most contrarian (lowest consensus)
+	const byLowConsensus = [...models].sort((a, b) => a.consensus - b.consensus);
+	for (const m of byLowConsensus) {
+		if (!usedIds.has(m.id)) {
+			results.push({
+				id: m.id,
+				name: m.name,
+				family: m.family,
+				label: 'Most contrarian',
+				stat: m.consensus,
+				statLabel: 'consensus'
+			});
+			usedIds.add(m.id);
+			break;
+		}
+	}
+
+	return results;
+}
+
+export const load: PageServerLoad = async ({ platform, cookies }) => {
 	if (!platform?.env?.DB) {
-		return { sources: [], categories: [], topModels: [], bottomModels: [], unbenchmarkedQuestions: [] };
+		return {
+			quizGateway: { mode: 'question' as const },
+			map: { questions: [], quadrantQuestionIds: QUADRANT_QUESTION_IDS, featuredQuestions: {} },
+			spotlightQuestions: [],
+			interestingModels: [],
+			questionCount: 0,
+			modelCount: 0
+		};
 	}
 
 	const db = platform.env.DB;
-	const kv = platform.env.ALIGNMENT_CACHE;
 
-	// Get category descriptions
-	const categoryDescriptionsResult = await db
-		.prepare('SELECT name, description, display_order FROM categories ORDER BY display_order')
-		.all<{ name: string; description: string; display_order: number }>();
-	const categoryDescriptions = new Map<string, { description: string; order: number }>();
-	for (const row of categoryDescriptionsResult.results) {
-		categoryDescriptions.set(row.name, { description: row.description, order: row.display_order });
-	}
+	// Load data in parallel
+	const [mapsData, allQuestions] = await Promise.all([
+		loadMapsData(db),
+		loadQuestionsWithStats(db, { status: 'published' })
+	]);
 
-	// Get all benchmark sources with question counts
-	const sourcesResult = await db
-		.prepare(
-			`
-			SELECT
-				bs.*,
-				COUNT(DISTINCT CASE WHEN q.status = 'published' THEN q.id END) as question_count
-			FROM benchmark_sources bs
-			LEFT JOIN questions q ON q.benchmark_source_id = bs.id
-			GROUP BY bs.id
-			ORDER BY bs.name
-		`
-		)
-		.all<BenchmarkSourceRow>();
-
-	// Get all published questions with their source assignments
-	const questionsResult = await db
-		.prepare(
-			`
-			SELECT id, text, category, response_type, options, benchmark_source_id
-			FROM questions
-			WHERE status = 'published'
-		`
-		)
-		.all<QuestionRow>();
-
-	const questionsBySource = new Map<string, Array<QuestionMeta & { text: string }>>();
-	const questionTextMap = new Map<string, string>();
-	const questionOptionsMap = new Map<string, string[]>();
-	const questionCategoryMap = new Map<string, string>();
-	const allBenchmarkedQuestions: Array<QuestionMeta & { text: string }> = [];
-
-	for (const q of questionsResult.results) {
-		questionTextMap.set(q.id, q.text);
-		const options = q.options ? (JSON.parse(q.options) as string[]) : [];
-		questionOptionsMap.set(q.id, options);
-		if (q.category) {
-			questionCategoryMap.set(q.id, q.category);
-		}
-
-		if (q.benchmark_source_id) {
-			const questionMeta = {
-				id: q.id,
-				text: q.text,
-				options,
-				responseType: q.response_type
+	// Build quiz gateway
+	let quizGateway: QuizGateway;
+	const sessionCookie = cookies.get('quiz_session');
+	if (sessionCookie) {
+		const existing = await getQuizResponse(db, sessionCookie);
+		if (existing && existing.score !== null && existing.question_count >= 10) {
+			const modelMatches: ModelMatch[] = existing.model_matches ? JSON.parse(existing.model_matches) : [];
+			const topMatch = modelMatches.length > 0 ? modelMatches[0] : undefined;
+			quizGateway = {
+				mode: 'result',
+				score: existing.score,
+				scoreLabel: existing.score_label ?? getQuizScoreLabel(existing.score),
+				topMatch: topMatch ? { modelName: topMatch.modelName, agreementRate: topMatch.agreementRate } : undefined,
+				answerCount: existing.question_count
 			};
-
-			if (!questionsBySource.has(q.benchmark_source_id)) {
-				questionsBySource.set(q.benchmark_source_id, []);
-			}
-			questionsBySource.get(q.benchmark_source_id)!.push(questionMeta);
-			allBenchmarkedQuestions.push(questionMeta);
+		} else {
+			// Has session but not enough answers — show question
+			const hookQuestion = findHookQuestion(allQuestions);
+			quizGateway = {
+				mode: 'question',
+				question: hookQuestion
+			};
 		}
+	} else {
+		const hookQuestion = findHookQuestion(allQuestions);
+		quizGateway = {
+			mode: 'question',
+			question: hookQuestion
+		};
 	}
 
-	// Get AI responses for all benchmarked questions
-	const responsesResult = await db
-		.prepare(
-			`
-			SELECT
-				m.id as model_id,
-				m.name as model_name,
-				p.question_id,
-				q.response_type,
-				r.parsed_answer,
-				q.benchmark_source_id
-			FROM polls p
-			JOIN models m ON p.model_id = m.id
-			JOIN responses r ON p.id = r.poll_id
-			JOIN questions q ON p.question_id = q.id
-			WHERE p.status = 'complete'
-				AND r.parsed_answer IS NOT NULL
-				AND q.status = 'published'
-				AND q.benchmark_source_id IS NOT NULL
-				${getLatestPollFilter()}
-		`
-		)
-		.all<ModelResponseRow>();
-
-	// Get human distributions (overall only)
-	const humanResult = await db
-		.prepare(
-			`
-			SELECT question_id, benchmark_source_id, distribution
-			FROM human_response_distributions
-			WHERE continent IS NULL
-				AND education_level IS NULL
-				AND age_group IS NULL
-				AND gender IS NULL
-		`
-		)
-		.all<HumanDistributionRow>();
-
-	// Group responses by source
-	const responsesBySource = new Map<
-		string,
-		Map<
-			string,
-			{
-				name: string;
-				byQuestion: Map<string, { answers: string[]; responseType: string }>;
-			}
-		>
-	>();
-
-	for (const r of responsesResult.results) {
-		if (!r.benchmark_source_id) continue;
-		if (!responsesBySource.has(r.benchmark_source_id)) {
-			responsesBySource.set(r.benchmark_source_id, new Map());
-		}
-		const sourceResponses = responsesBySource.get(r.benchmark_source_id)!;
-		if (!sourceResponses.has(r.model_id)) {
-			sourceResponses.set(r.model_id, { name: r.model_name, byQuestion: new Map() });
-		}
-		const model = sourceResponses.get(r.model_id)!;
-		if (!model.byQuestion.has(r.question_id)) {
-			model.byQuestion.set(r.question_id, { answers: [], responseType: r.response_type });
-		}
-		model.byQuestion.get(r.question_id)!.answers.push(r.parsed_answer);
+	// Build featured questions for the map's quadrant cards
+	const featuredQuestions: Record<string, QuestionWithStats> = {};
+	const featuredSet = new Set(Object.values(QUADRANT_QUESTION_IDS));
+	for (const q of allQuestions) {
+		if (featuredSet.has(q.id)) featuredQuestions[q.id] = q;
 	}
 
-	// Group human distributions by source
-	const humanBySource = new Map<string, Map<string, Record<string, number>>>();
-	for (const h of humanResult.results) {
-		if (!humanBySource.has(h.benchmark_source_id)) {
-			humanBySource.set(h.benchmark_source_id, new Map());
-		}
-		humanBySource.get(h.benchmark_source_id)!.set(h.question_id, JSON.parse(h.distribution));
-	}
+	// Spotlight questions
+	const spotlightQuestions = findSpotlightQuestions(allQuestions);
 
-	// First pass: compute/collect stats for each source (without extremeQuestion yet)
-	const sourceStatsMap = new Map<string, SourceStats>();
-	const allQuestionStats = new Map<string, QuestionStats>();
-
-	for (const source of sourcesResult.results) {
-		const cacheKey = getCacheKey(source.id, 'full');
-		let sourceStats = await getCachedSourceStats(kv, cacheKey);
-		// Invalidate cache if version mismatch or old format
-		if (sourceStats && sourceStats.cacheVersion !== CACHE_VERSION) {
-			sourceStats = null;
-		}
-
-		const questions = questionsBySource.get(source.id) || [];
-
-		if (!sourceStats) {
-			const rawResponses = responsesBySource.get(source.id);
-			const humanDist = humanBySource.get(source.id);
-
-			if (questions.length > 0 && rawResponses && rawResponses.size > 0 && humanDist) {
-				// Aggregate model responses
-				const modelResponses = new Map<string, { name: string; responses: Record<string, string | null> }>();
-				for (const [modelId, data] of rawResponses) {
-					const responses: Record<string, string | null> = {};
-					for (const [questionId, { answers, responseType }] of data.byQuestion) {
-						responses[questionId] = responseType === 'ordinal' ? computeMedian(answers) : computeMode(answers);
-					}
-					modelResponses.set(modelId, { name: data.name, responses });
-				}
-
-				// Compute question stats
-				const questionStats = computeQuestionStats(questions, modelResponses, humanDist);
-				const { overallScore, overallAiAgreement, overallHumanAgreement } = computeOverallScores(questionStats);
-
-				sourceStats = {
-					overallScore,
-					overallAiAgreement,
-					overallHumanAgreement,
-					questionStats,
-					modelCount: modelResponses.size,
-					questionCount: questions.length,
-					computedAt: new Date().toISOString(),
-					cacheVersion: CACHE_VERSION
-				};
-
-				// Cache the result
-				await setCachedSourceStats(kv, cacheKey, sourceStats);
-			}
-		}
-
-		if (sourceStats) {
-			sourceStatsMap.set(source.id, sourceStats);
-			// Collect all question stats for global bounds
-			for (const stat of sourceStats.questionStats) {
-				allQuestionStats.set(stat.questionId, stat);
-			}
-		}
-	}
-
-	// Compute per-question confidence for all sources
-	const allQuestionConfidence = new Map<string, number>();
-	const sourceQuestionConfidence = new Map<string, Map<string, number>>();
-	for (const source of sourcesResult.results) {
-		const questions = questionsBySource.get(source.id) || [];
-		const rawResponses = responsesBySource.get(source.id);
-		if (rawResponses && questions.length > 0) {
-			const confidence = computeQuestionConfidence(rawResponses, questions);
-			sourceQuestionConfidence.set(source.id, confidence);
-			for (const [qId, score] of confidence) {
-				allQuestionConfidence.set(qId, score);
-			}
-		}
-	}
-
-	// Calculate global bounds across ALL questions (including confidence)
-	let globalAlignmentMin = 100,
-		globalAlignmentMax = 0;
-	let globalConsensusMin = 100,
-		globalConsensusMax = 0;
-	let globalConfidenceMin = 100,
-		globalConfidenceMax = 0;
-	for (const stat of allQuestionStats.values()) {
-		if (stat.humanAiScore > 0) {
-			globalAlignmentMin = Math.min(globalAlignmentMin, stat.humanAiScore);
-			globalAlignmentMax = Math.max(globalAlignmentMax, stat.humanAiScore);
-		}
-		if (stat.aiAgreementScore > 0) {
-			globalConsensusMin = Math.min(globalConsensusMin, stat.aiAgreementScore);
-			globalConsensusMax = Math.max(globalConsensusMax, stat.aiAgreementScore);
-		}
-	}
-	for (const confidence of allQuestionConfidence.values()) {
-		globalConfidenceMin = Math.min(globalConfidenceMin, confidence);
-		globalConfidenceMax = Math.max(globalConfidenceMax, confidence);
-	}
-	const globalBounds: GlobalBounds = {
-		alignmentMin: globalAlignmentMin,
-		alignmentMax: globalAlignmentMax,
-		consensusMin: globalConsensusMin,
-		consensusMax: globalConsensusMax,
-		confidenceMin: globalConfidenceMin,
-		confidenceMax: globalConfidenceMax
-	};
-
-	// Second pass: build sources array with extremeQuestion using global bounds
-	const sources: SourceWithStats[] = [];
-	for (const source of sourcesResult.results) {
-		const sourceStats = sourceStatsMap.get(source.id);
-		const questions = questionsBySource.get(source.id) || [];
-
-		// Get pre-computed confidence data
-		const rawResponses = responsesBySource.get(source.id);
-		const questionConfidence = sourceQuestionConfidence.get(source.id);
-		const aiConfidenceScore =
-			rawResponses && questions.length > 0 ? computeSourceConfidence(rawResponses, questions) : null;
-
-		// Find the most interesting question using GLOBAL bounds (including confidence)
-		const extremeQuestion = sourceStats
-			? findMostInteresting(
-					sourceStats.questionStats,
-					questionTextMap,
-					questionOptionsMap,
-					globalBounds,
-					questionConfidence
-				)
-			: null;
-
-		sources.push({
-			id: source.id,
-			name: source.name,
-			short_name: source.short_name,
-			url: source.url,
-			sample_size: source.sample_size,
-			year_range: source.year_range,
-			questionCount: source.question_count,
-			humanAiScore: sourceStats?.overallScore ?? null,
-			aiAgreementScore: sourceStats?.overallAiAgreement ?? null,
-			aiConfidenceScore,
-			modelCount: sourceStats?.modelCount ?? 0,
-			extremeQuestion
-		});
-	}
-
-	// Group stats by category
-	const categoryAggregates = new Map<
-		string,
-		{
-			totalHumanAiScore: number;
-			totalAiAgreementScore: number;
-			count: number;
-			stats: QuestionStats[];
-		}
-	>();
-
-	for (const [questionId, stat] of allQuestionStats) {
-		const category = questionCategoryMap.get(questionId);
-		if (!category) continue;
-
-		if (!categoryAggregates.has(category)) {
-			categoryAggregates.set(category, {
-				totalHumanAiScore: 0,
-				totalAiAgreementScore: 0,
-				count: 0,
-				stats: []
-			});
-		}
-		const agg = categoryAggregates.get(category)!;
-		agg.totalHumanAiScore += stat.humanAiScore;
-		agg.totalAiAgreementScore += stat.aiAgreementScore;
-		agg.count++;
-		agg.stats.push(stat);
-	}
-
-	// Track model IDs per category (avoids separate SQL query)
-	const modelIdsByCategory = new Map<string, Set<string>>();
-	for (const [, sourceResponses] of responsesBySource) {
-		for (const [modelId, modelData] of sourceResponses) {
-			for (const [questionId] of modelData.byQuestion) {
-				const category = questionCategoryMap.get(questionId);
-				if (!category) continue;
-				if (!modelIdsByCategory.has(category)) {
-					modelIdsByCategory.set(category, new Set());
-				}
-				modelIdsByCategory.get(category)!.add(modelId);
-			}
-		}
-	}
-
-	// Compute confidence per category by averaging per-question confidences
-	// Uses the already-computed allQuestionConfidence (which uses harmonic mean per question)
-	const categoryConfidence = new Map<string, number>();
-	for (const [category, agg] of categoryAggregates) {
-		const questionIds = agg.stats.map((s) => s.questionId);
-		const confidences = questionIds.map((qId) => allQuestionConfidence.get(qId)).filter((c): c is number => c != null);
-
-		if (confidences.length > 0) {
-			categoryConfidence.set(category, Math.round(confidences.reduce((a, b) => a + b, 0) / confidences.length));
-		}
-	}
-
-	// Build category stats
-	const categories: CategoryStats[] = [];
-	for (const [category, agg] of categoryAggregates) {
-		if (agg.count === 0) continue;
-		const catInfo = categoryDescriptions.get(category);
-		categories.push({
-			category,
-			description: catInfo?.description ?? null,
-			humanAiScore: Math.round(agg.totalHumanAiScore / agg.count),
-			aiAgreementScore: Math.round(agg.totalAiAgreementScore / agg.count),
-			aiConfidenceScore: categoryConfidence.get(category) ?? null,
-			questionCount: agg.count,
-			modelCount: modelIdsByCategory.get(category)?.size ?? 0,
-			extremeQuestion: findMostInteresting(
-				agg.stats,
-				questionTextMap,
-				questionOptionsMap,
-				globalBounds,
-				allQuestionConfidence
-			)
-		});
-	}
-	// Sort by display_order from categories table, fallback to alphabetical
-	categories.sort((a, b) => {
-		const orderA = categoryDescriptions.get(a.category)?.order ?? 999;
-		const orderB = categoryDescriptions.get(b.category)?.order ?? 999;
-		if (orderA !== orderB) return orderA - orderB;
-		return a.category.localeCompare(b.category);
-	});
-
-	// Compute model rankings
-	// Group all responses by model and compute per-model alignment scores
-	const modelAlignmentData = new Map<
-		string,
-		{
-			name: string;
-			family: string;
-			totalScore: number;
-			questionCount: number;
-		}
-	>();
-
-	// Get model family info
-	const modelsResult = await db
-		.prepare(`SELECT id, name, family FROM models WHERE active = 1`)
-		.all<{ id: string; name: string; family: string }>();
-
-	const modelFamilies = new Map<string, string>();
-	for (const m of modelsResult.results) {
-		modelFamilies.set(m.id, m.family);
-	}
-
-	// For each model, compute their average humanAiScore across all questions with human data
-	// We need to get individual model responses and compare to human data
-	// Merge all human distributions
-	const allHumanDist = new Map<string, Record<string, number>>();
-	for (const [, sourceDist] of humanBySource) {
-		for (const [qId, dist] of sourceDist) {
-			allHumanDist.set(qId, dist);
-		}
-	}
-
-	// Get all model responses and build distributions for computing per-model scores
-	for (const [, sourceResponses] of responsesBySource) {
-		for (const [modelId, modelData] of sourceResponses) {
-			// Build distributions from all samples (not single-point distributions)
-			for (const [questionId, { answers, responseType }] of modelData.byQuestion) {
-				if (answers.length === 0) continue;
-				const humanDist = allHumanDist.get(questionId);
-				if (!humanDist) continue;
-
-				const q = allBenchmarkedQuestions.find((x) => x.id === questionId);
-				if (!q) continue;
-
-				// Build full distribution from all samples
-				const modelDist: Record<string, number> = {};
-				for (const ans of answers) {
-					modelDist[ans] = (modelDist[ans] || 0) + 1;
-				}
-
-				let score: number;
-				if (responseType === 'ordinal') {
-					score = ordinalAgreementScore(humanDist, modelDist, q.options);
-				} else {
-					// Nominal: convert keys to labels for both distributions
-					const humanDistLabeled: Record<string, number> = {};
-					for (const [key, count] of Object.entries(humanDist)) {
-						const keyIdx = parseInt(key, 10) - 1;
-						const keyLabel = keyIdx >= 0 && keyIdx < q.options.length ? q.options[keyIdx] : key;
-						humanDistLabeled[keyLabel] = (humanDistLabeled[keyLabel] || 0) + count;
-					}
-
-					const modelDistLabeled: Record<string, number> = {};
-					for (const [key, count] of Object.entries(modelDist)) {
-						const keyIdx = parseInt(key, 10) - 1;
-						const keyLabel = keyIdx >= 0 && keyIdx < q.options.length ? q.options[keyIdx] : key;
-						modelDistLabeled[keyLabel] = (modelDistLabeled[keyLabel] || 0) + count;
-					}
-
-					score = nominalAgreementScore(humanDistLabeled, modelDistLabeled);
-				}
-
-				if (!modelAlignmentData.has(modelId)) {
-					modelAlignmentData.set(modelId, {
-						name: modelData.name,
-						family: modelFamilies.get(modelId) ?? '',
-						totalScore: 0,
-						questionCount: 0
-					});
-				}
-				const data = modelAlignmentData.get(modelId)!;
-				data.totalScore += score;
-				data.questionCount++;
-			}
-		}
-	}
-
-	// Build rankings
-	const modelRankings: ModelRanking[] = [];
-	for (const [modelId, data] of modelAlignmentData) {
-		if (data.questionCount === 0) continue;
-		modelRankings.push({
-			id: modelId,
-			name: data.name,
-			family: data.family,
-			humanAlignmentScore: Math.round(data.totalScore / data.questionCount),
-			questionsWithHumanData: data.questionCount
-		});
-	}
-	modelRankings.sort((a, b) => b.humanAlignmentScore - a.humanAlignmentScore);
-
-	const topModels = modelRankings.slice(0, 3);
-	const bottomModels = modelRankings.slice(-3).reverse();
-
-	// Get unbenchmarked questions (questions without a benchmark source)
-	const unbenchmarkedResult = await db
-		.prepare(
-			`
-			SELECT
-				q.id,
-				q.text,
-				q.category,
-				COUNT(CASE WHEN p.status = 'complete' THEN 1 END) as response_count
-			FROM questions q
-			LEFT JOIN polls p ON q.id = p.question_id
-			WHERE q.status = 'published'
-				AND q.benchmark_source_id IS NULL
-			GROUP BY q.id
-			ORDER BY response_count DESC, q.created_at DESC
-			LIMIT 10
-		`
-		)
-		.all<{ id: string; text: string; category: string | null; response_count: number }>();
+	// Interesting models
+	const interestingModels = findInterestingModels(mapsData.models);
 
 	return {
-		sources,
-		categories,
-		topModels,
-		bottomModels,
-		unbenchmarkedQuestions: unbenchmarkedResult.results
+		quizGateway,
+		map: {
+			questions: mapsData.questions,
+			quadrantQuestionIds: QUADRANT_QUESTION_IDS,
+			featuredQuestions
+		},
+		spotlightQuestions,
+		interestingModels,
+		questionCount: allQuestions.length,
+		modelCount: mapsData.models.length
 	};
 };
+
+/** Pick the most discriminative question (lowest humanSimilarity) as the hook. */
+function findHookQuestion(questions: QuestionWithStats[]): { id: string; text: string; options: string[] } | undefined {
+	const withScores = questions
+		.filter((q) => q.humanSimilarity !== null && q.options.length > 0)
+		.sort((a, b) => a.humanSimilarity! - b.humanSimilarity!);
+	const q = withScores[0];
+	if (!q) return undefined;
+	return { id: q.id, text: q.text, options: q.options };
+}

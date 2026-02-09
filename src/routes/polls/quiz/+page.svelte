@@ -3,6 +3,8 @@
 	// ABOUTME: Cookie-persisted sessions with continuous answering and live spectrum score.
 
 	import { fade } from 'svelte/transition';
+	import { onMount } from 'svelte';
+	import { replaceState } from '$app/navigation';
 	import {
 		selectQuizQuestions,
 		computeRunningScore,
@@ -40,6 +42,28 @@
 	let isSubmitting = $state(false);
 	let showDetails = $state(false);
 	let detailsSubmitted = $state(data.savedRespondentType != null);
+
+	// Handle ?first=questionId:answerKey from polls page quiz gateway
+	onMount(() => {
+		if (data.firstAnswer && allAnswers.length === 0) {
+			const q = data.questions.find((q) => q.id === data.firstAnswer!.questionId);
+			if (q) {
+				const newAnswer: QuizAnswer = {
+					questionId: q.id,
+					answer: data.firstAnswer.answerKey,
+					category: q.category
+				};
+				allAnswers = [newAnswer];
+				// Start quiz, skipping intro
+				quizQuestions = getUnansweredPool();
+				currentIndex = 0;
+				quizState = 'answering';
+				saveAnswers();
+				// Remove ?first= from URL
+				replaceState(new URL('/polls/quiz', window.location.origin), {});
+			}
+		}
+	});
 
 	const currentQuestion = $derived(quizQuestions[currentIndex]);
 	const hasMoreQuestions = $derived(currentIndex < quizQuestions.length);

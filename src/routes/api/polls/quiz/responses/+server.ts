@@ -24,7 +24,7 @@ export const POST: RequestHandler = async ({ request, platform, cookies, url }) 
 	});
 
 	cookies.set('quiz_session', record.id, {
-		path: '/quiz',
+		path: '/',
 		httpOnly: true,
 		secure: url.protocol === 'https:',
 		sameSite: 'lax',

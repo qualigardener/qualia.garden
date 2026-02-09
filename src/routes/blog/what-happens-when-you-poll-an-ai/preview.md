@@ -7,7 +7,7 @@ date: 2025-06-15
 
 <script>
 	import ScoreExplainer from './ScoreExplainer.svelte';
-	import EpistemologicalMap from './EpistemologicalMap.svelte';
+	import EpistemologicalMap from '$lib/components/EpistemologicalMap.svelte';
 
 	export let data;
 </script>

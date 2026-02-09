@@ -32,7 +32,7 @@ interface HumanDistRow {
 	distribution: string;
 }
 
-export const load: PageServerLoad = async ({ platform, cookies }) => {
+export const load: PageServerLoad = async ({ platform, cookies, url }) => {
 	if (!platform?.env?.DB) {
 		return {
 			questions: [] as QuizQuestion[],
@@ -207,5 +207,15 @@ export const load: PageServerLoad = async ({ platform, cookies }) => {
 		});
 	}
 
-	return { questions: quizQuestions, savedAnswers, sessionId, savedRespondentType };
+	// Parse ?first=questionId:answerKey from polls page quiz gateway
+	let firstAnswer: { questionId: string; answerKey: string } | null = null;
+	const firstParam = url.searchParams.get('first');
+	if (firstParam) {
+		const [qId, aKey] = firstParam.split(':');
+		if (qId && aKey) {
+			firstAnswer = { questionId: qId, answerKey: aKey };
+		}
+	}
+
+	return { questions: quizQuestions, savedAnswers, sessionId, savedRespondentType, firstAnswer };
 };
