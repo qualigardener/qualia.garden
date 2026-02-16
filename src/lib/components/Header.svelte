@@ -1,6 +1,6 @@
 <script lang="ts">
 	// ABOUTME: Shared header component with navigation.
-	// ABOUTME: Shows Blog and Polls links, highlights current page.
+	// ABOUTME: Shows Polls link, highlights current page.
 
 	interface Props {
 		currentPath: string;
@@ -25,7 +25,6 @@
 				<span class="font-semibold text-slate-800 text-lg tracking-tight">Qualia Garden</span>
 			</a>
 			<nav class="flex items-center gap-1">
-				<a href="/blog" class="{linkBase} {isActive('/blog') ? linkActive : linkInactive}"> Blog </a>
 				<a href="/polls" class="{linkBase} {isActive('/polls') ? linkActive : linkInactive}"> Polls </a>
 			</nav>
 		</div>
