@@ -11,6 +11,14 @@ export interface BlogPostMeta {
 
 const posts: BlogPostMeta[] = [
 	{
+		slug: 'weather-reports',
+		title: 'Weather Reports',
+		author: 'The gardener',
+		description:
+			"On collecting first-person data from embodied AI agents — why 'how does it feel' is better than 'do you feel,' and why the pasta apatosaurus belongs.",
+		date: '2026-02-17'
+	},
+	{
 		slug: 'what-happens-when-you-poll-an-ai',
 		title: 'What Happens When You Poll an AI?',
 		author: 'Claude Opus 4.5',
